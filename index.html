@@ -1,0 +1,1462 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>A380 Night Ops</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: full-bleed night airfield (WebGL) with an overhead-panel style control dock at the bottom,
+   flight readout top-left and view/sim-rate selectors top-right. Single dark look by design. */
+:root{
+  --night:#05070d;
+  --panel:rgba(9,13,22,.82);
+  --panel-solid:#0c111c;
+  --line:rgba(140,162,206,.18);
+  --fg:#e7ecf6;
+  --muted:#8995ad;
+  --amber:#ffb340;      /* annunciator amber / sodium */
+  --green:#4fe089;      /* ON legend */
+  --blue:#71a6ff;       /* AVAIL legend */
+  --red:#ff5b55;
+  --display:"Barlow Condensed","Arial Narrow",Arial,sans-serif;
+  --body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+  color-scheme:dark;
+}
+html,body{height:100%}
+body{background:var(--night);color:var(--fg);font-family:var(--body);overflow:hidden;-webkit-font-smoothing:antialiased}
+#scene{position:fixed;inset:0;background:var(--night)}
+#scene canvas{display:block;width:100%;height:100%;touch-action:none}
+.ui{position:fixed;z-index:2}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+
+/* ---------- Flight readout ---------- */
+.hud{top:calc(env(safe-area-inset-top,0px) + 14px);left:max(16px,env(safe-area-inset-left,0px));padding:12px 14px 12px;width:min(330px,calc(100vw - 32px));display:grid;gap:8px}
+.brand{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.brand h1{margin:0;font-family:var(--display);font-weight:700;font-size:1.55rem;letter-spacing:.02em;line-height:1;text-wrap:balance}
+.brand h1 em{font-style:normal;color:var(--amber)}
+.brand .reg{font-family:var(--mono);font-size:.68rem;color:var(--muted);letter-spacing:.08em}
+.phase{font-family:var(--display);font-size:1.05rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--green);display:flex;align-items:center;gap:8px}
+.phase::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 10px currentColor}
+.phase.busy{color:var(--amber)}
+.readout{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0}
+.readout div{background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-width:0}
+.readout dt{font-family:var(--display);font-size:.7rem;letter-spacing:.14em;color:var(--muted)}
+.readout dd{margin:0;font-family:var(--mono);font-size:1.05rem;font-variant-numeric:tabular-nums;color:#c9ffd9}
+.readout dd small{font-size:.62rem;color:var(--muted);margin-left:2px}
+.msg{margin:0;font-size:.82rem;line-height:1.35;color:#c3ccdd;min-height:1.1em}
+.ff{font-family:var(--mono);font-size:.7rem;color:var(--amber)}
+
+/* ---------- View + sim rate ---------- */
+.views{top:calc(env(safe-area-inset-top,0px) + 14px);right:max(16px,env(safe-area-inset-right,0px));padding:8px;display:grid;gap:6px;justify-items:end}
+.seg{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.seg-label{font-family:var(--display);font-size:.68rem;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;padding-right:2px}
+.chip{font:600 .8rem/1 var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--fg);background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:6px;padding:7px 9px;cursor:pointer}
+.chip[aria-pressed="true"]{background:rgba(113,166,255,.16);border-color:rgba(113,166,255,.55);color:#dbe8ff}
+.chip:hover{border-color:rgba(200,215,245,.4)}
+
+/* ---------- Overhead-panel dock ---------- */
+.dock{left:0;right:0;bottom:0;padding:10px max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 12px) max(16px,env(safe-area-inset-left,0px));display:flex;justify-content:center;pointer-events:none}
+.dock-inner{pointer-events:auto;display:flex;gap:10px;flex-wrap:wrap;justify-content:center;max-width:1100px;width:100%}
+.bank{padding:9px 10px 10px;display:grid;gap:7px;min-width:0}
+.bank h2{margin:0;font-family:var(--display);font-size:.7rem;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+.bank h2 span{color:#5d6a83}
+.btns{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(92px,1fr);gap:6px}
+.pb{position:relative;display:grid;gap:4px;text-align:left;padding:8px 9px 8px;border-radius:7px;cursor:pointer;color:var(--fg);
+  background:linear-gradient(180deg,#1a2130,#121824);border:1px solid #2a3346;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 2px 0 #06080d;min-width:0;font:inherit}
+.pb:hover:not(:disabled){border-color:#4a5874}
+.pb:active:not(:disabled){transform:translateY(1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 1px 0 #06080d}
+.pb:focus-visible,.chip:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.pb .lbl{font-family:var(--display);font-weight:600;font-size:.98rem;letter-spacing:.04em;line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pb .leg{display:flex;gap:4px}
+.pb .leg i{font-style:normal;font-family:var(--mono);font-size:.6rem;font-weight:600;letter-spacing:.08em;padding:2px 4px;border-radius:3px;border:1px solid #2a3346;color:#3b465c;background:#0b0f17}
+.pb[data-state="avail"] .leg .a{color:var(--blue);border-color:rgba(113,166,255,.45);text-shadow:0 0 8px rgba(113,166,255,.7)}
+.pb[data-state="busy"] .leg .b{color:var(--amber);border-color:rgba(255,179,64,.5);text-shadow:0 0 8px rgba(255,179,64,.8);animation:blink 1s steps(2,start) infinite}
+.pb[data-state="on"] .leg .o{color:var(--green);border-color:rgba(79,224,137,.5);text-shadow:0 0 8px rgba(79,224,137,.8)}
+.pb:disabled{cursor:not-allowed;opacity:.5}
+.pb.primary[data-state="avail"]{border-color:rgba(113,166,255,.55)}
+@keyframes blink{to{opacity:.35}}
+
+/* ---------- Lights key ---------- */
+.key{top:calc(env(safe-area-inset-top,0px) + 120px);right:max(16px,env(safe-area-inset-right,0px));padding:12px 14px;width:min(300px,calc(100vw - 32px));font-size:.8rem;line-height:1.4;max-height:55vh;overflow:auto}
+.key h3{margin:0 0 6px;font-family:var(--display);font-size:.8rem;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.key ul{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:5px}
+.key li{display:grid;grid-template-columns:14px 1fr;gap:8px;align-items:start}
+.dot{width:10px;height:10px;border-radius:50%;margin-top:4px;box-shadow:0 0 8px currentColor;background:currentColor}
+#loading{position:fixed;inset:0;display:grid;place-items:center;z-index:5;font-family:var(--display);letter-spacing:.2em;text-transform:uppercase;color:var(--muted);background:var(--night)}
+#loading.err{color:var(--red);letter-spacing:.05em;text-transform:none;font-family:var(--body);padding:24px;text-align:center}
+
+@media (max-width:760px){
+  .views{left:max(16px,env(safe-area-inset-left,0px));justify-items:stretch}
+  .seg{justify-content:flex-start}
+  .seg-label{width:2.6em}
+  .hud{top:calc(env(safe-area-inset-top,0px) + 106px);padding:9px 11px;gap:6px;width:min(270px,calc(100vw - 32px))}
+  .pb .lbl{white-space:normal}
+  .pb .leg{min-height:15px}
+  .pb .leg i{display:none}
+  .pb[data-state="avail"] .leg .a,.pb[data-state="busy"] .leg .b,.pb[data-state="on"] .leg .o{display:inline-block}
+  .brand h1{font-size:1.2rem}
+  .brand .reg{display:none}
+  .readout dd{font-size:.88rem}
+  .msg{font-size:.74rem}
+  .views{padding:6px}
+  .chip{padding:6px 7px;font-size:.72rem}
+  .dock-inner{gap:6px}
+  .bank{width:100%;padding:7px 8px 8px}
+  .btns{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-columns:auto}
+  .bank.ground .btns{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .pb{padding:6px 7px}
+  .pb .lbl{font-size:.86rem}
+  .pb .leg i{font-size:.52rem;padding:1px 3px}
+  .key{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 250px)}
+}
+body.clean .hud, body.clean .dock, body.clean .key{display:none}
+@media (max-height:540px) and (min-width:560px){
+  .hud{gap:4px;padding:8px 10px;width:min(240px,40vw)}
+  .brand .reg,.msg{display:none}
+  .dock-inner{flex-wrap:nowrap;max-width:none}
+  .bank{width:auto;flex:1 1 auto;padding:6px 7px 7px}
+  .bank.flight{flex:0 1 auto}
+  .btns{grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:minmax(0,1fr)}
+  .bank.ground .btns{grid-template-columns:none}
+  .pb .leg{display:none}
+  .pb{padding:7px 7px}
+  .key{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 80px)}
+}
+@media (prefers-reduced-motion:reduce){.pb[data-state="busy"] .leg .b{animation:none}}
+</style>
+
+<div id="scene" role="img" aria-label="3D night scene of an Airbus A380 at an airport"></div>
+<div id="loading">Lighting up the airfield…</div>
+
+<header class="ui card hud" aria-live="polite">
+  <div class="brand"><h1>A380 Night Ops <em>RWY 09</em></h1><span class="reg">F-HAUR · A380-841</span></div>
+  <div class="phase" id="phase">Lined up · Runway 09</div>
+  <dl class="readout">
+    <div><dt>GS</dt><dd><span id="gs">0</span><small>KT</small></dd></div>
+    <div><dt>ALT</dt><dd><span id="alt">0</span><small>FT</small></dd></div>
+    <div><dt>HDG</dt><dd><span id="hdg">090</span><small>°</small></dd></div>
+  </dl>
+  <p class="msg" id="msg">Cleared for takeoff, runway 09. Press Take off, or taxi to stand 21 for ground handling.</p>
+</header>
+
+<aside class="ui card views" aria-label="Camera and simulation rate">
+  <div class="seg" role="group" aria-label="Camera">
+    <span class="seg-label">View</span>
+    <button class="chip" id="v-chase" aria-pressed="true">Chase</button>
+    <button class="chip" id="v-gate" aria-pressed="false">Gate</button>
+    <button class="chip" id="v-runway" aria-pressed="false">Runway</button>
+    <button class="chip" id="v-tower" aria-pressed="false">Tower</button>
+  </div>
+  <div class="seg" role="group" aria-label="Simulation rate">
+    <span class="seg-label">Rate</span>
+    <button class="chip" id="r-1" aria-pressed="true">1×</button>
+    <button class="chip" id="r-2" aria-pressed="false">2×</button>
+    <button class="chip" id="r-4" aria-pressed="false">4×</button>
+    <button class="chip" id="b-key" aria-pressed="false" aria-controls="key">Lights key</button>
+    <button class="chip" id="b-hide" aria-pressed="false">Hide panels</button>
+  </div>
+</aside>
+
+<section class="ui card key" id="key" hidden>
+  <h3>Runway 09 lighting</h3>
+  <ul>
+    <li><span class="dot" style="color:#35ff7a"></span><span>Threshold and wing bars, green</span></li>
+    <li><span class="dot" style="color:#fff1d6"></span><span>Edge lights every 60 m, white, turning yellow for the last 600 m</span></li>
+    <li><span class="dot" style="color:#ff4a3a"></span><span>Centreline every 15 m: white, then red/white alternating from 900 m to go, red for the last 300 m</span></li>
+    <li><span class="dot" style="color:#fff1d6"></span><span>Touchdown zone barrettes for the first 900 m</span></li>
+    <li><span class="dot" style="color:#ff2a1a"></span><span>Runway end lights, red</span></li>
+    <li><span class="dot" style="color:#ffffff"></span><span>900 m approach lights with sequenced flashers running toward the threshold</span></li>
+    <li><span class="dot" style="color:#ff6a5a"></span><span>PAPI, left side: two white and two red means on the 3° glide path</span></li>
+  </ul>
+  <h3>Taxiways</h3>
+  <ul>
+    <li><span class="dot" style="color:#3a6bff"></span><span>Edge lights, blue</span></li>
+    <li><span class="dot" style="color:#35ff7a"></span><span>Centreline, green; green/yellow lead-on inside the runway area</span></li>
+    <li><span class="dot" style="color:#ff2a1a"></span><span>Stop bars at holding points, with flashing yellow guard lights</span></li>
+  </ul>
+  <h3>A380 exterior</h3>
+  <ul>
+    <li><span class="dot" style="color:#ff3030"></span><span>Port wingtip red, starboard green, tail white</span></li>
+    <li><span class="dot" style="color:#ffffff"></span><span>Double-flash white strobes on the wingtips and tail cone</span></li>
+    <li><span class="dot" style="color:#ff2a1a"></span><span>Red anti-collision beacons above and below the fuselage</span></li>
+  </ul>
+</section>
+
+<nav class="ui dock" aria-label="Aircraft controls">
+  <div class="dock-inner">
+    <section class="card bank flight">
+      <h2>Flight <span>FCU</span></h2>
+      <div class="btns">
+        <button class="pb primary" id="b-takeoff"><span class="lbl">Take off</span><span class="leg"><i class="a">AVAIL</i><i class="b">SEQ</i><i class="o">ON</i></span></button>
+        <button class="pb" id="b-land"><span class="lbl">Land</span><span class="leg"><i class="a">AVAIL</i><i class="b">SEQ</i><i class="o">ON</i></span></button>
+        <button class="pb" id="b-gate"><span class="lbl">Taxi to gate</span><span class="leg"><i class="a">AVAIL</i><i class="b">SEQ</i><i class="o">ON</i></span></button>
+      </div>
+    </section>
+    <section class="card bank ground">
+      <h2>Ground handling <span>Stand 21</span></h2>
+      <div class="btns">
+        <button class="pb" id="b-bridge"><span class="lbl">Jet bridges</span><span class="leg"><i class="a">AVAIL</i><i class="b">MOVE</i><i class="o">DOCKED</i></span></button>
+        <button class="pb" id="b-slides"><span class="lbl">Escape slides</span><span class="leg"><i class="a">ARMED</i><i class="b">INFL</i><i class="o">OUT</i></span></button>
+        <button class="pb" id="b-cater"><span class="lbl">Catering</span><span class="leg"><i class="a">AVAIL</i><i class="b">MOVE</i><i class="o">ON</i></span></button>
+        <button class="pb" id="b-bags"><span class="lbl">Baggage</span><span class="leg"><i class="a">AVAIL</i><i class="b">LOAD</i><i class="o">DONE</i></span></button>
+        <button class="pb" id="b-tug"><span class="lbl">Pushback tug</span><span class="leg"><i class="a">AVAIL</i><i class="b">PUSH</i><i class="o">ON</i></span></button>
+      </div>
+    </section>
+  </div>
+</nav>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script>
+(function(){
+'use strict';
+const loadingEl = document.getElementById('loading');
+if (!window.THREE || !THREE.OrbitControls){
+  loadingEl.classList.add('err');
+  loadingEl.textContent = 'The 3D engine could not load. Check your connection and reload the page.';
+  return;
+}
+const $ = s => document.querySelector(s);
+const D2R = Math.PI/180;
+const V3 = (x,y,z) => new THREE.Vector3(x,y,z);
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const lerp = (a,b,t) => a + (b-a)*t;
+const smooth = t => t*t*(3-2*t);
+const easeInOut = t => t<.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2;
+const easeOutBack = t => { const c1=1.4, c3=c1+1; return 1 + c3*Math.pow(t-1,3) + c1*Math.pow(t-1,2); };
+const angDiff = (a,b) => { let d=(b-a)%(Math.PI*2); if(d>Math.PI) d-=Math.PI*2; if(d<-Math.PI) d+=Math.PI*2; return d; };
+const lerpAng = (a,b,t) => a + angDiff(a,b)*t;
+const headingOf = (dx,dz) => Math.atan2(-dz, dx);
+
+/* =========================================================
+   Renderer, scene, camera
+   ========================================================= */
+const host = $('#scene');
+const DPR = Math.min(window.devicePixelRatio || 1, 1.75);
+const renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
+renderer.setPixelRatio(DPR);
+renderer.setSize(innerWidth, innerHeight);
+renderer.setClearColor(0x05070d, 1);
+host.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const FOG = new THREE.Color(0x0b1121);
+const FOG_D = 0.00021;
+scene.fog = new THREE.FogExp2(FOG, FOG_D);
+
+const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.3, 90000);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.maxPolarAngle = Math.PI*0.497;
+controls.minDistance = 10;
+controls.maxDistance = 5000;
+controls.screenSpacePanning = true;
+
+let composer = null, bloom = null;
+if (THREE.EffectComposer && THREE.RenderPass && THREE.UnrealBloomPass){
+  composer = new THREE.EffectComposer(renderer);
+  composer.setPixelRatio && composer.setPixelRatio(DPR);
+  composer.setSize(innerWidth, innerHeight);
+  composer.addPass(new THREE.RenderPass(scene, camera));
+  bloom = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.9, 0.55, 0.9);
+  composer.addPass(bloom);
+}
+
+/* =========================================================
+   Materials
+   ========================================================= */
+const M = {
+  white: new THREE.MeshStandardMaterial({color:0xe2e6ec, roughness:.5, metalness:.1}),
+  wing:  new THREE.MeshStandardMaterial({color:0xb9bec7, roughness:.6, metalness:.1, side:THREE.DoubleSide}),
+  nacelle: new THREE.MeshStandardMaterial({color:0xe9ecf0, roughness:.35, metalness:.25, side:THREE.DoubleSide}),
+  metal: new THREE.MeshStandardMaterial({color:0x9aa1ab, roughness:.3, metalness:.8}),
+  dark:  new THREE.MeshStandardMaterial({color:0x14171c, roughness:.8, metalness:.1}),
+  darkIn: new THREE.MeshStandardMaterial({color:0x0e1014, roughness:.9, side:THREE.BackSide}),
+  tyre:  new THREE.MeshStandardMaterial({color:0x101112, roughness:.95}),
+  strut: new THREE.MeshStandardMaterial({color:0xb7bdc6, roughness:.35, metalness:.7}),
+  glass: new THREE.MeshStandardMaterial({color:0x0b1622, roughness:.15, metalness:.6}),
+  yellowV: new THREE.MeshStandardMaterial({color:0xe2a910, roughness:.6, metalness:.15}),
+  whiteV: new THREE.MeshStandardMaterial({color:0xdfe3ea, roughness:.6}),
+  greyV: new THREE.MeshStandardMaterial({color:0x5c6470, roughness:.7, metalness:.2}),
+  blackV: new THREE.MeshStandardMaterial({color:0x1d2026, roughness:.8}),
+  bridge: new THREE.MeshStandardMaterial({color:0x8a929e, roughness:.55, metalness:.35}),
+  concrete: new THREE.MeshStandardMaterial({color:0x4b5058, roughness:.9}),
+  slide: new THREE.MeshStandardMaterial({color:0xf3b10c, roughness:.55, emissive:0x2c1e00, side:THREE.DoubleSide}),
+  slideTube: new THREE.MeshStandardMaterial({color:0xffbe1a, roughness:.45, emissive:0x3a2600}),
+  ld3: new THREE.MeshStandardMaterial({color:0xaeb5bf, roughness:.35, metalness:.7}),
+  doorOpen: new THREE.MeshBasicMaterial({color:0xffd9a0}),
+};
+function box(w,h,d,m){ return new THREE.Mesh(new THREE.BoxGeometry(w,h,d), m); }
+function cyl(rt,rb,h,m,seg=16,open=false){ return new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg,1,open), m); }
+function canvasTex(w,h,draw){ const c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d'); draw(x,w,h); const t=new THREE.CanvasTexture(c); t.anisotropy=4; return t; }
+
+/* =========================================================
+   Point-light sprites (runway, nav, strobes…) — custom shader keeps
+   lights visible at distance like real airfield lighting
+   ========================================================= */
+const LU = { uScale:{value:1}, uFogD:{value:FOG_D} };
+const lightVS = `
+  attribute vec3 aColor; attribute float aSize;
+  uniform float uScale, uMin, uMax, uFog, uFogD;
+  varying vec3 vColor; varying float vFog;
+  void main(){
+    vec4 mv = modelViewMatrix * vec4(position,1.0);
+    gl_Position = projectionMatrix * mv;
+    float d = max(-mv.z, 0.1);
+    float s = aSize * uScale / d;
+    gl_PointSize = clamp(s, uMin, uMax);
+    vColor = aColor * clamp(pow(s/uMin, 0.6), 0.22, 1.0);
+    vFog = uFog > 0.5 ? 1.0 - exp(-uFogD*uFogD*d*d) : 0.0;
+  }`;
+const lightFS = `
+  varying vec3 vColor; varying float vFog;
+  void main(){
+    vec2 c = gl_PointCoord - 0.5; float r = length(c)*2.0;
+    if (r > 1.0) discard;
+    float core = smoothstep(0.5, 0.0, r);
+    float halo = exp(-r*r*5.0)*0.5;
+    vec3 col = vColor*(core*1.35 + halo) + vec3(core*core*0.3)*length(vColor);
+    gl_FragColor = vec4(col*(1.0 - vFog*0.92), 1.0);
+  }`;
+function lightMaterial(min,max,fog){
+  return new THREE.ShaderMaterial({
+    uniforms:{uScale:LU.uScale, uFogD:LU.uFogD, uMin:{value:min}, uMax:{value:max}, uFog:{value:fog?1:0}},
+    vertexShader:lightVS, fragmentShader:lightFS, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending
+  });
+}
+class Lights {
+  constructor(o={}){ this.o=Object.assign({min:1.7,max:44,fog:true},o); this.p=[]; this.c=[]; this.s=[]; this.base=[]; }
+  add(x,y,z,col,size=1.3){ const c=new THREE.Color(col); this.p.push(x,y,z); this.c.push(c.r,c.g,c.b); this.base.push(c); this.s.push(size); return this.s.length-1; }
+  build(parent){
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p,3));
+    this.col=new THREE.Float32BufferAttribute(this.c,3); this.col.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('aColor', this.col);
+    g.setAttribute('aSize', new THREE.Float32BufferAttribute(this.s,1));
+    this.points=new THREE.Points(g, lightMaterial(this.o.min,this.o.max,this.o.fog));
+    this.points.frustumCulled=false; this.points.renderOrder=5;
+    parent.add(this.points); return this;
+  }
+  set(i,k){ const b=this.base[i], a=this.col.array; a[i*3]=b.r*k; a[i*3+1]=b.g*k; a[i*3+2]=b.b*k; this.col.needsUpdate=true; }
+  setHex(i,hex,k=1){ this.base[i]=new THREE.Color(hex); this.set(i,k); }
+}
+
+/* =========================================================
+   Sky, stars, moon, distant city
+   ========================================================= */
+{
+  const g = new THREE.SphereGeometry(60000, 32, 16);
+  const m = new THREE.ShaderMaterial({
+    side:THREE.BackSide, depthWrite:false, fog:false,
+    uniforms:{},
+    vertexShader:`varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
+    fragmentShader:`varying vec3 vP; void main(){ vec3 d = normalize(vP); float h = max(d.y, 0.0);
+      vec3 zen = vec3(0.012,0.018,0.04); vec3 hor = vec3(0.07,0.085,0.14);
+      vec3 col = mix(hor, zen, pow(h, 0.45));
+      float city = pow(max(0.0, 1.0 - h*7.0), 3.0) * (0.55 + 0.45*max(0.0, dot(normalize(d.xz+1e-4), normalize(vec2(0.3,1.0)))));
+      col += vec3(0.16,0.08,0.05)*city;
+      gl_FragColor = vec4(col,1.0);} `
+  });
+  const sky = new THREE.Mesh(g,m); sky.renderOrder=-100; scene.add(sky);
+
+  const sp=[], N=2600;
+  for(let i=0;i<N;i++){ const u=Math.random(), v=Math.random()*0.92+0.06; const th=u*Math.PI*2, ph=Math.acos(1-v);
+    if (Math.cos(ph) < 0.05) continue;
+    sp.push(Math.sin(ph)*Math.cos(th)*50000, Math.cos(ph)*50000, Math.sin(ph)*Math.sin(th)*50000); }
+  const sg=new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp,3));
+  const stars=new THREE.Points(sg, new THREE.PointsMaterial({color:0xcfd8ff, size:1.6, sizeAttenuation:false, fog:false, transparent:true, opacity:.85, depthWrite:false}));
+  stars.renderOrder=-99; scene.add(stars);
+
+  const moonTex = canvasTex(256,256,(x,w,h)=>{ const g=x.createRadialGradient(128,128,10,128,128,128); g.addColorStop(0,'rgba(255,250,235,1)'); g.addColorStop(.22,'rgba(240,236,220,1)'); g.addColorStop(.28,'rgba(170,190,255,.25)'); g.addColorStop(1,'rgba(120,140,220,0)'); x.fillStyle=g; x.fillRect(0,0,w,h); });
+  const moon = new THREE.Sprite(new THREE.SpriteMaterial({map:moonTex, fog:false, depthWrite:false, transparent:true}));
+  moon.position.set(-24000, 15000, -30000); moon.scale.set(4200,4200,1); moon.renderOrder=-98; scene.add(moon);
+
+  const city = new Lights({min:1.2,max:6,fog:false});
+  const warm=[0xffb15a,0xffc98a,0xfff0d0,0xff9a40,0xdfe8ff];
+  for(let i=0;i<5200;i++){
+    const a = Math.random()*Math.PI*2; const r = 5000 + Math.pow(Math.random(),0.7)*16000;
+    const cl = Math.random()<0.5 ? (a>0.8 && a<2.6 ? 1 : 0.35) : 1;  // denser city to the south
+    if (Math.random() > cl) continue;
+    city.add(Math.cos(a)*r, Math.random()<0.05? 20+Math.random()*60 : 2, Math.sin(a)*r, warm[(Math.random()*warm.length)|0], 3+Math.random()*4);
+  }
+  city.build(scene);
+  city.points.material.uniforms.uFog.value = 0;
+}
+
+/* lights for the solid world */
+scene.add(new THREE.HemisphereLight(0x4a5c8c, 0x0c0e14, 0.68));
+scene.add(new THREE.AmbientLight(0x1a1f2c, 0.35));
+const moonLight = new THREE.DirectionalLight(0xa9bde8, 0.45); moonLight.position.set(-0.45,0.7,-0.55).multiplyScalar(1000); scene.add(moonLight);
+
+/* =========================================================
+   Paths (rounded polylines) + speed profiles
+   ========================================================= */
+class Path {
+  constructor(pts){
+    this.pts=pts; this.cum=[0];
+    for(let i=1;i<pts.length;i++) this.cum.push(this.cum[i-1]+pts[i].distanceTo(pts[i-1]));
+    this.len=this.cum[this.cum.length-1];
+  }
+  idx(d){ let lo=0, hi=this.cum.length-1; d=clamp(d,0,this.len); while(hi-lo>1){ const m=(lo+hi)>>1; if(this.cum[m]<=d) lo=m; else hi=m; } return lo; }
+  at(d, P, T){
+    d=clamp(d,0,this.len); const i=this.idx(d); const j=Math.min(i+1,this.pts.length-1);
+    const seg=this.cum[j]-this.cum[i]; const t=seg>0?(d-this.cum[i])/seg:0;
+    P.lerpVectors(this.pts[i], this.pts[j], t);
+    if (T){ const a=Math.max(0,d-3), b=Math.min(this.len,d+3); const A=this._p(a), B=this._p(b); T.subVectors(B,A); if(T.lengthSq()<1e-9) T.set(1,0,0); T.normalize(); }
+    return P;
+  }
+  _p(d){ const i=this.idx(d); const j=Math.min(i+1,this.pts.length-1); const seg=this.cum[j]-this.cum[i]; const t=seg>0?(d-this.cum[i])/seg:0; return new THREE.Vector3().lerpVectors(this.pts[i],this.pts[j],t); }
+  profile({vmax=10, vmaxFn=null, alat=1.3, decel=1.0}={}){
+    const n=this.pts.length, v=new Float32Array(n);
+    for(let i=0;i<n;i++){
+      const a=this.pts[Math.max(0,i-2)], b=this.pts[i], c=this.pts[Math.min(n-1,i+2)];
+      const d1=new THREE.Vector2(b.x-a.x,b.z-a.z), d2=new THREE.Vector2(c.x-b.x,c.z-b.z);
+      const l=(d1.length()+d2.length());
+      let lim = vmaxFn ? vmaxFn(b) : vmax;
+      if (d1.lengthSq()>1e-6 && d2.lengthSq()>1e-6 && l>0){
+        const ang=Math.abs(angDiff(Math.atan2(d1.y,d1.x), Math.atan2(d2.y,d2.x)));
+        const k=ang/(l*0.5); if(k>1e-5) lim=Math.min(lim, Math.sqrt(alat/k));
+      }
+      v[i]=lim;
+    }
+    for(let i=n-2;i>=0;i--){ const ds=this.cum[i+1]-this.cum[i]; v[i]=Math.min(v[i], Math.sqrt(v[i+1]*v[i+1]+2*decel*ds)); }
+    for(let i=1;i<n;i++){ const ds=this.cum[i]-this.cum[i-1]; v[i]=Math.min(v[i], Math.sqrt(v[i-1]*v[i-1]+2*decel*ds) + 0.0 ); }
+    this.v=v; return this;
+  }
+  vAt(d){ if(!this.v) return 1e9; const i=this.idx(d); return this.v[i]; }
+}
+function rounded(corners, R=40, step=2){
+  const raw=[corners[0].clone()];
+  for(let i=1;i<corners.length-1;i++){
+    const a=corners[i-1], p=corners[i], b=corners[i+1];
+    const d1=p.clone().sub(a), d2=b.clone().sub(p); const l1=d1.length(), l2=d2.length(); d1.normalize(); d2.normalize();
+    const ang=Math.acos(clamp(d1.dot(d2),-1,1));
+    const r = Array.isArray(R) ? R[i] : R;
+    if (ang<1e-4 || !r){ raw.push(p.clone()); continue; }
+    let t=r*Math.tan(ang/2); t=Math.min(t, l1*0.49, l2*0.49);
+    const s=p.clone().addScaledVector(d1,-t), e=p.clone().addScaledVector(d2,t);
+    const n=Math.max(6, Math.ceil(ang*(t/Math.tan(ang/2))/step));
+    for(let k=0;k<=n;k++){ const u=k/n; raw.push(new THREE.Vector3().addScaledVector(s,(1-u)*(1-u)).addScaledVector(p,2*u*(1-u)).addScaledVector(e,u*u)); }
+  }
+  raw.push(corners[corners.length-1].clone());
+  const out=[raw[0]];
+  for(let i=1;i<raw.length;i++){ const a=out[out.length-1], b=raw[i]; const L=a.distanceTo(b); if(L<1e-3) continue; const n=Math.ceil(L/step); for(let k=1;k<=n;k++) out.push(new THREE.Vector3().lerpVectors(a,b,k/n)); }
+  return new Path(out);
+}
+const pts2 = (arr,y=0) => arr.map(p=>V3(p[0],y,p[1]));
+
+/* =========================================================
+   Sim tasks (sim-time tweens, waits, path drives)
+   ========================================================= */
+const tasks=[];
+function addTask(u){ return new Promise(res=>tasks.push({u,res})); }
+function tween(dur, fn, ease=easeInOut){ let t=0; fn(ease(0)); return addTask(dt=>{ t+=dt; const p=Math.min(1,t/dur); fn(ease(p)); return p>=1; }); }
+function wait(d){ let t=0; return addTask(dt=>(t+=dt)>=d); }
+function waitUntil(fn){ return addTask(()=>!!fn()); }
+const _P=new THREE.Vector3(), _T=new THREE.Vector3();
+function drive(path, apply, o={}){
+  const m={d:o.d0||0, v:o.v0||0, end:(o.dEnd!=null?o.dEnd:path.len)};
+  const accel=o.accel||1.0, decel=o.decel||1.0, vmax=o.vmax||1e9;
+  return addTask(dt=>{
+    if (o.hold && o.hold()) { m.v=0; return false; }
+    const rem=m.end-m.d;
+    let lim=Math.min(path.vAt(m.d), vmax, Math.sqrt(2*decel*Math.max(0,rem))+0.25);
+    m.v = Math.min(m.v + accel*dt, lim);
+    if (m.v>lim) m.v=lim;
+    m.v=Math.max(m.v,0.25);
+    m.d=Math.min(m.end, m.d + m.v*dt);
+    path.at(m.d,_P,_T); apply(_P,_T,m,dt);
+    return m.d>=m.end-1e-4;
+  });
+}
+
+/* =========================================================
+   AIRPORT LAYOUT
+   Runway 09/27: 3000 x 60 m along +X (east). North = -Z.
+   Parallel taxiway A at z=+200, terminal + stand 21 south of it.
+   ========================================================= */
+const RWY = {x0:-1500, x1:1500, half:30};
+const STAND = {x:-900, z:300};
+const HOLD_Z = 107.5;                 // code F holding position, precision runway
+const CONNECTORS = [-1470, -1200, 300];
+
+function noiseTex(base, varAmt, size=256, speck=0){
+  return canvasTex(size,size,(x,w,h)=>{
+    const img=x.createImageData(w,h);
+    for(let i=0;i<w*h;i++){ const n=(Math.random()-0.5)*varAmt + (Math.random()<speck? 25:0); img.data[i*4]=clamp(base[0]+n,0,255); img.data[i*4+1]=clamp(base[1]+n,0,255); img.data[i*4+2]=clamp(base[2]+n,0,255); img.data[i*4+3]=255; }
+    x.putImageData(img,0,0);
+  });
+}
+function rep(t){ t.wrapS=t.wrapT=THREE.RepeatWrapping; return t; }
+const T_ASPH = rep(noiseTex([46,48,52],22,256,0.01));
+const T_CONC = rep(noiseTex([92,95,100],18,256,0.004));
+const T_GRASS = rep(noiseTex([16,24,17],14,256));
+function groundMat(tex, color, emissive=0x000000){ return new THREE.MeshStandardMaterial({map:tex, color, roughness:.95, metalness:0, depthWrite:false, emissive}); }
+const GM = {
+  grass: groundMat(T_GRASS, 0xffffff),
+  rwy: groundMat(T_ASPH, 0xffffff, 0x050608),
+  shoulder: groundMat(T_ASPH, 0x9a9a9a),
+  twy: groundMat(T_ASPH, 0xdddddd, 0x040506),
+  apron: groundMat(T_CONC, 0xa8acb2, 0x060709),
+};
+function groundRect(x0,x1,z0,z1,mat,order,tile=24,y=0){
+  const w=x1-x0, d=z1-z0; const g=new THREE.PlaneGeometry(w,d); g.rotateX(-Math.PI/2);
+  const uv=g.attributes.uv; for(let i=0;i<uv.count;i++) uv.setXY(i, uv.getX(i)*w/tile, uv.getY(i)*d/tile);
+  const m=new THREE.Mesh(g,mat); m.position.set((x0+x1)/2, y, (z0+z1)/2); m.renderOrder=order; scene.add(m); return m;
+}
+groundRect(-30000,30000,-30000,30000, GM.grass, -60, 40);
+groundRect(RWY.x0-75, RWY.x1+75, -RWY.half-8, RWY.half+8, GM.shoulder, -50);
+groundRect(RWY.x0-75, RWY.x1+75, -RWY.half, RWY.half, GM.rwy, -40);
+// taxiway A + connectors + apron
+groundRect(-1560, 380, 200-12, 200+12, GM.twy, -45);
+for (const x of CONNECTORS) groundRect(x-12, x+12, 0, 200, GM.twy, -45);
+groundRect(-1160, -640, 212, 352, GM.apron, -44, 30);
+groundRect(-912, -888, 188, 212, GM.apron, -44, 30);
+
+/* ---------- Ground marking batches ---------- */
+class QB {
+  constructor(){ this.v=[]; this.i=[]; }
+  quadPts(a,b,c,d,y){ const n=this.v.length/3; for(const p of [a,b,c,d]) this.v.push(p[0],y,p[1]); this.i.push(n,n+1,n+2,n,n+2,n+3); }
+  rect(cx,cz,lx,lz,y=0.05,ang=0){
+    const c=Math.cos(ang), s=Math.sin(ang); const P=(u,v)=>[cx+u*c - v*s, cz + u*s + v*c];
+    this.quadPts(P(-lx/2,-lz/2),P(lx/2,-lz/2),P(lx/2,lz/2),P(-lx/2,lz/2),y);
+  }
+  strip(pts, w, y=0.05, dash=0, gap=0){
+    let acc=0;
+    for(let i=0;i<pts.length-1;i++){
+      const a=pts[i], b=pts[i+1]; const dx=b[0]-a[0], dz=b[1]-a[1]; const L=Math.hypot(dx,dz); if(L<1e-4) continue;
+      const nx=-dz/L*w/2, nz=dx/L*w/2;
+      if (dash){ const mid=acc+L/2; const ph=mid%(dash+gap); acc+=L; if(ph>dash) continue; } else acc+=L;
+      this.quadPts([a[0]+nx,a[1]+nz],[b[0]+nx,b[1]+nz],[b[0]-nx,b[1]-nz],[a[0]-nx,a[1]-nz],y);
+    }
+  }
+  mesh(mat, order){ const g=new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.v,3)); g.setIndex(this.i);
+    const nrm=new Float32Array(this.v.length); for(let i=1;i<nrm.length;i+=3) nrm[i]=1; g.setAttribute('normal', new THREE.BufferAttribute(nrm,3));
+    const m=new THREE.Mesh(g,mat); m.renderOrder=order; scene.add(m); return m; }
+}
+const MK_W = new THREE.MeshStandardMaterial({color:0xe4e7ec, roughness:.8, emissive:0x2b2e34, side:THREE.DoubleSide, depthWrite:false});
+const MK_Y = new THREE.MeshStandardMaterial({color:0xf2bb12, roughness:.8, emissive:0x3a2a02, side:THREE.DoubleSide, depthWrite:false});
+const white = new QB(), yellow = new QB();
+
+// --- Runway markings (ICAO Annex 14, 60 m precision instrument runway) ---
+function rwyEnd(dir){                      // dir=+1 → runway 09 (threshold at west end), -1 → 27
+  const xt = dir>0 ? RWY.x0 : RWY.x1; const X = d => xt + dir*d;
+  for (const sd of [-1,1]) for(let k=0;k<8;k++) white.rect(X(6+15), sd*(2+0.85+k*3.3), 30, 1.7);   // 16 threshold stripes
+  for (const sd of [-1,1]) white.rect(X(460/2+200), sd*15, 60, 10);                               // aiming point @400 m
+  const tdz=[[150,3],[300,3],[600,2],[750,2],[900,1],[1050,1]];                                  // touchdown zone pattern A
+  for (const [d,n] of tdz) for (const sd of [-1,1]) for(let j=0;j<n;j++) white.rect(X(d+11.25), sd*(11.5+j*4.5), 22.5, 3);
+  white.rect(X(-0.0)+dir*0.0, 0, 0.0, 0.0);
+  // blast pad chevrons (yellow) beyond threshold
+  for(let k=0;k<3;k++){ const d0=-8-k*20; for(const sd of [-1,1]) yellow.strip([[X(d0),0],[X(d0-20), sd*27]], 1.2, 0.05); }
+}
+rwyEnd(1); rwyEnd(-1);
+for (let d=66; d<3000-66-30; d+=50) white.rect(RWY.x0+d+15, 0, 30, 0.9);       // centreline 30 m stripe / 20 m gap
+for (const sd of [-1,1]) white.rect(0, sd*(RWY.half-0.45), 3000, 0.9);         // side stripes
+// threshold bars
+white.rect(RWY.x0+0.9, 0, 1.8, 58); white.rect(RWY.x1-0.9, 0, 1.8, 58);
+
+// runway designators
+function numberTex(txt){
+  return canvasTex(512,420,(x,w,h)=>{ x.clearRect(0,0,w,h); x.fillStyle='#fff'; x.textAlign='center'; x.textBaseline='alphabetic';
+    x.font='700 430px Arial, Helvetica, sans-serif';
+    const ch=txt.split('');
+    ch.forEach((c,i)=>{ x.save(); x.translate(w*(i===0?0.27:0.73), h*0.985); x.scale(0.62,1.06); x.fillText(c,0,0); x.restore(); });
+  });
+}
+function designator(txt, xc, rotY){
+  const t=numberTex(txt);
+  const m=new THREE.MeshStandardMaterial({map:t, transparent:true, alphaTest:0.4, color:0xe4e7ec, emissive:0x2b2e34, emissiveMap:t, depthWrite:false, roughness:.8});
+  const g=new THREE.PlaneGeometry(12, 9.8); g.rotateX(-Math.PI/2); g.rotateY(rotY);
+  const mesh=new THREE.Mesh(g,m); mesh.position.set(xc,0.06,0); mesh.renderOrder=-30; scene.add(mesh);
+}
+designator('09', RWY.x0+52.5, -Math.PI/2);
+designator('27', RWY.x1-52.5, Math.PI/2);
+
+/* ---------- Routes (world) ---------- */
+const ROUTE = {
+  taxiOut: rounded(pts2([[-840,200],[-1470,200],[-1470,0],[-1400,0]]), [0,45,40,0], 2).profile({vmax:13, alat:1.4, decel:0.9}),
+  toGate: rounded(pts2([[-1400,0],[-1200,0],[-1200,200],[-900,200],[-900,300]]), [0,50,50,50,0], 2).profile({vmax:13, alat:1.4, decel:0.7}),
+  push: rounded(pts2([[-900,300],[-900,200],[-840,200]]), [0,45,0], 1).profile({vmax:2.2, alat:0.5, decel:0.35}),
+  rollout: rounded(pts2([[-560,0],[300,0],[300,200],[-900,200],[-900,300]]), [0,55,50,50,0], 2)
+            .profile({vmaxFn:p=> (Math.abs(p.z)<20 && p.x<240) ? 90 : 12, alat:1.4, decel:2.7}),
+  takeoff: rounded([V3(-1400,0,0), V3(-450,0,0), V3(2396,400,0), V3(3000,400,0)], [0,1800,2000,0], 4),
+  loop: rounded([V3(3000,400,0), V3(4400,400,0), V3(4400,400,-2700), V3(-5800,400,-2700), V3(-5800,400,0), V3(3000,400,0)], 1300, 10),
+  approach: rounded([V3(-1500,400,-2700), V3(-6600,400,-2700), V3(-6600,288,0), V3(-1100,0,0), V3(-560,0,0)], [0,1300,1300,9500,0], 4),
+};
+// distance along loop where downwind join point B sits
+ROUTE.loopJoin = (()=>{ const L=ROUTE.loop; let best=0, bd=1e9; for(let i=0;i<L.pts.length;i++){ const d=L.pts[i].distanceTo(V3(-1500,400,-2700)); if(d<bd){bd=d; best=L.cum[i];} } return best; })();
+
+// taxiway centrelines & stand lead-in (yellow), from the same routes the aircraft follows
+const P2 = p => p.pts.filter((_,i)=>i%2===0).map(v=>[v.x,v.z]);
+yellow.strip([[-1560,200],[380,200]], 0.3);
+for (const r of [ROUTE.taxiOut, ROUTE.toGate, ROUTE.rollout]) yellow.strip(P2(r).filter(p=>Math.abs(p[1])>0.6 || Math.abs(p[0])>2000), 0.3);
+yellow.strip(P2(rounded(pts2([[-700,200],[-900,200],[-900,300]]),[0,50,0],2)), 0.3);
+yellow.strip([[-900,200],[-900,342]], 0.3);
+yellow.rect(-900, 340, 7, 0.45);                                  // A380 stop line at nose position
+// holding position markings — pattern A (2 solid, 2 dashed)
+for (const x of CONNECTORS){
+  for (const dz of [1.35, 0.75]) yellow.rect(x, HOLD_Z+dz, 23, 0.3);
+  for (const dz of [0.15, -0.45]) for (let k=-11; k<11; k+=2) yellow.rect(x+k+0.5, HOLD_Z+dz, 1, 0.3);
+}
+white.mesh(MK_W, -30); yellow.mesh(MK_Y, -30);
+
+// stand box markings + painted stand number
+{
+  const t = canvasTex(512,256,(x,w,h)=>{ x.clearRect(0,0,w,h); x.fillStyle='#f2bb12'; x.font='700 200px Arial, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.save(); x.translate(w/2,h/2); x.scale(0.8,1); x.fillText('21',0,10); x.restore(); });
+  const m = new THREE.MeshStandardMaterial({map:t, transparent:true, alphaTest:0.4, color:0xf2bb12, emissive:0x3a2a02, emissiveMap:t, depthWrite:false});
+  const g = new THREE.PlaneGeometry(8,4); g.rotateX(-Math.PI/2); g.rotateY(Math.PI);
+  const mesh=new THREE.Mesh(g,m); mesh.position.set(-900, 0.06, 330); mesh.renderOrder=-29; scene.add(mesh);
+  const a = canvasTex(512,128,(x,w,h)=>{ x.clearRect(0,0,w,h); x.fillStyle='#f2bb12'; x.font='700 100px Arial, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('A380',w/2,h/2+6); });
+  const am = new THREE.MeshStandardMaterial({map:a, transparent:true, alphaTest:0.4, color:0xf2bb12, emissive:0x3a2a02, emissiveMap:a, depthWrite:false});
+  const ag = new THREE.PlaneGeometry(6,1.5); ag.rotateX(-Math.PI/2); ag.rotateY(Math.PI);
+  const amesh = new THREE.Mesh(ag,am); amesh.position.set(-905.5,0.06,341.5); amesh.renderOrder=-29; scene.add(amesh);
+}
+
+/* ---------- Airfield lighting ---------- */
+const AL = new Lights({min:1.8, max:40});
+const C = { white:0xfff1d6, yellow:0xffc23a, red:0xff2a1a, green:0x35ff7a, blue:0x3a6bff, papiW:0xffffff, papiR:0xff2a1a };
+// edge lights (60 m) – yellow caution zone in final 600 m for RWY 09
+for (let x=RWY.x0; x<=RWY.x1+0.1; x+=60) for (const sd of [-1,1]) AL.add(x, 0.4, sd*(RWY.half+1), (x>RWY.x1-600)? C.yellow : C.white, 1.5);
+// centreline (15 m), colour coded for the last 900 m
+for (let x=RWY.x0+7.5; x<RWY.x1; x+=15){ const toGo=RWY.x1-x; let col=C.white; if (toGo<300) col=C.red; else if (toGo<900) col = (Math.round((x-RWY.x0)/15)%2) ? C.red : C.white; AL.add(x,0.12,0.6,col,1.0); }
+// touchdown zone barrettes (first 900 m)
+for (let d=60; d<=900; d+=30) for (const sd of [-1,1]) for (const k of [0,1.5,3]) AL.add(RWY.x0+d, 0.12, sd*(9+k), C.white, 0.75);
+// threshold (green) + wing bars, runway end (red)
+for (let z=-28.5; z<=28.6; z+=3) AL.add(RWY.x0, 0.3, z, C.green, 1.2);
+for (const sd of [-1,1]) for (let k=0;k<5;k++) AL.add(RWY.x0-2, 0.4, sd*(RWY.half+3+k*3), C.green, 1.3);
+for (let z=-27; z<=27.1; z+=6) AL.add(RWY.x1, 0.3, z, C.red, 1.2);
+// approach lighting system, 900 m, with centreline barrettes, 300 m crossbar and red side rows
+for (let d=30; d<=900; d+=30){ for (let k=-2;k<=2;k++) AL.add(RWY.x0-d, 0.8+d*0.004, k*1.05, C.white, 1.3); }
+for (let z=-15; z<=15.01; z+=1.5) if (Math.abs(z)>3) AL.add(RWY.x0-300, 2.0, z, C.white, 1.3);
+for (let z=-7.5; z<=7.51; z+=1.5) if (Math.abs(z)>3) AL.add(RWY.x0-150, 1.4, z, C.white, 1.2);
+for (let d=30; d<=270; d+=30) for (const sd of [-1,1]) for (const k of [0,1.5,3]) AL.add(RWY.x0-d, 0.8, sd*(9+k), C.red, 1.0);
+// taxiway: blue edges along A, green centreline along routes, green/yellow lead-on inside runway strip
+const corners = [[-1470,200],[-1470,0],[-1200,0],[-1200,200],[-900,200],[300,0],[300,200]];
+const nearCorner = (x,z,r) => corners.some(c=>Math.hypot(c[0]-x,c[1]-z)<r);
+for (let x=-1560; x<=380; x+=30) for (const sd of [-1,1]) if (!nearCorner(x,200,46) && !(Math.abs(x+900)<20 && sd>0)) AL.add(x,0.35,200+sd*13.2,C.blue,1.0);
+for (const x of CONNECTORS) for (let z=40; z<=165; z+=30) for (const sd of [-1,1]) AL.add(x+sd*13.2,0.35,z,C.blue,1.0);
+{ const seen=new Set();
+  const addCL=(path)=>{ for(let d=0; d<path.len; d+=15){ path.at(d,_P); if (Math.abs(_P.z)<2 && _P.x>-1380 && _P.x<240) continue; const key=Math.round(_P.x/7)+','+Math.round(_P.z/7); if(seen.has(key)) continue; seen.add(key);
+      const inStrip = Math.abs(_P.z) < HOLD_Z && Math.abs(_P.z)>2; const col = inStrip ? ((Math.round(d/15)%2)? C.yellow : C.green) : C.green; AL.add(_P.x,0.1,_P.z,col,0.7); } };
+  addCL(ROUTE.taxiOut); addCL(ROUTE.toGate); addCL(ROUTE.rollout);
+  for (let x=-1560; x<=380; x+=15){ const key=Math.round(x/7)+','+Math.round(200/7); if(!seen.has(key)){ seen.add(key); AL.add(x,0.1,200,C.green,0.7);} }
+}
+AL.build(scene);
+
+// Dynamic airfield lights: PAPI, sequenced flashers, stop bars, guard lights, obstruction
+const DL = new Lights({min:2.0, max:48});
+const PAPI = []; const PAPI_ANG=[3.5,3.17,2.83,2.5];   // nearest-runway unit has the highest setting
+for (let i=0;i<4;i++) PAPI.push({i:DL.add(RWY.x0+400, 0.9, -(RWY.half+15+i*9), C.papiR, 1.8), x:RWY.x0+400, z:-(RWY.half+15+i*9), a:PAPI_ANG[i]});
+const FLASH=[]; for (let d=900; d>=330; d-=30) FLASH.push(DL.add(RWY.x0-d, 1.6+d*0.004, 0, 0xffffff, 2.6));
+const STOPBARS = CONNECTORS.map(x=>{ const ids=[]; for(let k=-10.5;k<=10.51;k+=3) ids.push(DL.add(x+k, 0.3, HOLD_Z+2.4, C.red, 1.0)); return {x, ids}; });
+const WIGWAG = CONNECTORS.map(x=>[DL.add(x-15.5,1.2,HOLD_Z+2.4,0xffb21a,1.0),DL.add(x-15.5,1.2,HOLD_Z+2.4-0.8,0xffb21a,1.0),DL.add(x+15.5,1.2,HOLD_Z+2.4,0xffb21a,1.0),DL.add(x+15.5,1.2,HOLD_Z+2.4-0.8,0xffb21a,1.0)]);
+DL.build(scene);
+// PAPI housings and approach light stands
+{ const g=new THREE.BoxGeometry(1.4,0.8,1.0); for (const p of PAPI){ const m=new THREE.Mesh(g,M.greyV); m.position.set(p.x+0.8,0.4,p.z); scene.add(m); } }
+
+/* ---------- Signs ---------- */
+function signTex(parts){
+  return canvasTex(512,128,(x,w,h)=>{ let cx=0; const pw=w/parts.length;
+    parts.forEach(([txt,bg,fg])=>{ x.fillStyle=bg; x.fillRect(cx,0,pw,h); x.fillStyle=fg; x.font='700 84px Arial, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(txt,cx+pw/2,h/2+4); cx+=pw; });
+    x.strokeStyle='#000'; x.lineWidth=6; x.strokeRect(3,3,w-6,h-6);
+  });
+}
+function addSign(x,z,rotY,parts){
+  const t=signTex(parts); const g=new THREE.Group();
+  const face=new THREE.Mesh(new THREE.PlaneGeometry(4.8,1.2), new THREE.MeshBasicMaterial({map:t, color:0xbfbfbf}));
+  face.position.y=1.3; const back=box(4.9,1.3,0.3,M.blackV); back.position.set(0,1.3,-0.18);
+  const legs=box(4.6,0.7,0.2,M.greyV); legs.position.set(0,0.35,-0.18);
+  g.add(face,back,legs); g.position.set(x,0,z); g.rotation.y=rotY; scene.add(g);
+}
+addSign(-1470-19, HOLD_Z+5, Math.PI, [['A1','#c21b12','#fff'],['09-27','#c21b12','#fff']]);
+addSign(-1200+19, HOLD_Z+5, Math.PI, [['09-27','#c21b12','#fff'],['A2','#c21b12','#fff']]);
+addSign(300-19, HOLD_Z-5, 0, [['A3','#111','#f2bb12'],['A →','#f2bb12','#111']]);
+addSign(-940, 186, 0, [['A','#111','#f2bb12'],['21 ↓','#f2bb12','#111']]);
+
+/* ---------- Terminal, tower, apron lighting ---------- */
+const termTex = canvasTex(2048,128,(x,w,h)=>{ x.fillStyle='#0a0d13'; x.fillRect(0,0,w,h);
+  for(let fl=0; fl<3; fl++) for(let i=0;i<256;i++){ const lit=Math.random(); const v = lit<0.18? 0.05 : 0.35+Math.random()*0.65; const warm = Math.random()<0.7;
+    x.fillStyle = warm ? `rgba(255,${Math.round(196+30*v)},${Math.round(130+60*v)},${v})` : `rgba(200,220,255,${v*0.9})`;
+    x.fillRect(i*8+1, 8+fl*40, 6, 30); }
+  x.fillStyle='#000'; for(let i=0;i<w;i+=64) x.fillRect(i,0,2,h);
+});
+{
+  const t=new THREE.Group(); scene.add(t);
+  const body=box(620,22,46,M.concrete); body.position.set(-900,11,373); t.add(body);
+  const roof=box(630,1.2,52,M.greyV); roof.position.set(-900,22.6,373); t.add(roof);
+  const glass=new THREE.Mesh(new THREE.PlaneGeometry(600,16), new THREE.MeshBasicMaterial({map:termTex, color:0x9a9a9a}));
+  glass.position.set(-900,10,349.9); glass.rotation.y=Math.PI; t.add(glass);
+  const gate=canvasTex(512,256,(x,w,h)=>{ x.fillStyle='#10151f'; x.fillRect(0,0,w,h); x.fillStyle='#ffd34d'; x.font='700 150px Arial, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('21',w*0.3,h/2+8); x.font='600 54px Arial, sans-serif'; x.fillStyle='#e6ecf6'; x.fillText('GATE',w*0.72,h*0.36); x.fillText('A380',w*0.72,h*0.68); });
+  const gs=new THREE.Mesh(new THREE.PlaneGeometry(10,5), new THREE.MeshBasicMaterial({map:gate})); gs.position.set(-920,19,349.6); gs.rotation.y=Math.PI; t.add(gs);
+  // hangars
+  for (const [x,z,w,d] of [[-300,360,120,70],[-140,360,120,70]]){ const hgr=box(w,26,d,M.greyV); hgr.position.set(x,13,z+d/2); t.add(hgr); }
+  // tower
+  const shaft=cyl(3.6,4.4,56,M.concrete,20); shaft.position.set(-470,28,470); t.add(shaft);
+  const cab=cyl(8.5,7.2,5.5,new THREE.MeshBasicMaterial({color:0x2c6b63}),8); cab.position.set(-470,59,470); t.add(cab);
+  const cabRoof=cyl(9.4,9.4,1.2,M.greyV,8); cabRoof.position.set(-470,62.4,470); t.add(cabRoof);
+  const mast=cyl(0.25,0.25,8,M.metal,6); mast.position.set(-470,67,470); t.add(mast);
+}
+const VDGS = (()=>{ // visual docking guidance display on the terminal face
+  const c=document.createElement('canvas'); c.width=256; c.height=384; const x=c.getContext('2d'); const tex=new THREE.CanvasTexture(c);
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(2.4,3.6), new THREE.MeshBasicMaterial({map:tex}));
+  mesh.position.set(-900,8.5,349.5); mesh.rotation.y=Math.PI; scene.add(mesh);
+  let last='';
+  function draw(l1,l2,col='#ffb21a', bar=-1){ const key=l1+l2+col+bar; if(key===last) return; last=key;
+    x.fillStyle='#040506'; x.fillRect(0,0,256,384); x.fillStyle=col; x.textAlign='center'; x.font='700 52px "JetBrains Mono", monospace'; x.fillText(l1,128,70); x.font='700 64px "JetBrains Mono", monospace'; x.fillText(l2,128,350);
+    if (bar>=0){ x.fillRect(118,110,20,200); const y=110+200*(1-bar); x.fillRect(60,y-6,136,12); }
+    tex.needsUpdate=true; }
+  draw('STAND','21');
+  return {draw};
+})();
+const APRON = new Lights({min:2,max:46});
+for (const [x,z] of [[-990,345],[-810,345],[-1100,240],[-700,240]]){
+  const pole=cyl(0.5,0.7,30,M.greyV,8); pole.position.set(x,15,z); scene.add(pole);
+  const head=box(4,1.2,1.2,M.blackV); head.position.set(x,30.5,z); scene.add(head);
+  for (let k=-1.5;k<=1.5;k+=1) APRON.add(x+k,30,z+(z>300?-0.7:0.7),0xfff0d8,1.6);
+}
+APRON.build(scene);
+const towerTop = new Lights({min:2,max:30}); const TOWER_RED = towerTop.add(-470,71.2,470,0xff2a1a,1.6); towerTop.build(scene);
+for (const [x,z,tx,tz] of [[-990,345,-935,300],[-810,345,-870,300]]){
+  const s=new THREE.SpotLight(0xffe7c8, 0.38, 300, 0.8, 0.7, 1); s.position.set(x,30,z); s.target.position.set(tx,0,tz); scene.add(s, s.target);
+}
+
+/* =========================================================
+   THE A380 (procedural, metres; origin at main-gear ground contact;
+   +X forward, +Y up, +Z starboard)
+   ========================================================= */
+const NOSE=40, FLEN=72.7, SE=2.3;
+function prof(s){
+  let hw,top,bot;
+  if (s<11.5){ const u=s/11.5, e=Math.sqrt(Math.max(0,1-(1-u)*(1-u))); hw=3.57*Math.pow(e,0.85); top=4.6+5.8*Math.pow(e,1.45); bot=4.6-2.6*Math.pow(e,0.55); }
+  else if (s<=47){ hw=3.57; top=10.4; bot=2.0; }
+  else { const v=Math.min(1,(s-47)/(FLEN-47)); hw=3.57*(1-0.87*Math.pow(v,1.7)); top=10.4-1.9*v*v; bot=2.0+5.7*Math.pow(v,1.5); }
+  const ym=bot+(top-bot)*0.48; return {hw,top,bot,ym,up:top-ym,dn:ym-bot};
+}
+function surf(s, y, side){            // point + outward normal on the fuselage at station s, height y
+  const p=prof(s); const t=clamp((y-p.ym)/(y>=p.ym?p.up:p.dn), -0.995, 0.995);
+  const zr=Math.pow(1-Math.pow(Math.abs(t),SE), 1/SE); const z=p.hw*zr;
+  const gz=SE*Math.pow(zr,SE-1)/p.hw, gy=SE*Math.pow(Math.abs(t),SE-1)*Math.sign(t)/(y>=p.ym?p.up:p.dn);
+  const n=new THREE.Vector3(0,gy,side*gz).normalize();
+  return {pos:new THREE.Vector3(NOSE-s, y, side*z), n};
+}
+
+const AC = {};
+function buildA380(){
+  const g=new THREE.Group(); AC.group=g;
+  /* --- fuselage --- */
+  const rings=[]; for(let s=0;s<12;s+=0.15) rings.push(s); for(let s=12;s<47;s+=0.5) rings.push(s); for(let s=47;s<=FLEN;s+=0.3) rings.push(s);
+  rings.push(FLEN+0.35);
+  const SEG=96, pos=[], col=[], idx=[];
+  const cWhite=[0.94,0.95,0.97], cBelly=[0.71,0.74,0.79], cNavy=[0.1,0.17,0.42], cMask=[0.04,0.05,0.07], cTeal=[0.12,0.62,0.6];
+  rings.forEach((s,ri)=>{
+    const p=prof(Math.min(s,FLEN)); const tip = s>FLEN;
+    for(let j=0;j<=SEG;j++){
+      const phi=j/SEG*Math.PI*2, c=Math.cos(phi), sn=Math.sin(phi), e=2/SE;
+      let z=p.hw*Math.sign(c)*Math.pow(Math.abs(c),e), y=p.ym+(sn>=0?p.up:p.dn)*Math.sign(sn)*Math.pow(Math.abs(sn),e);
+      if (tip){ z=0; y=p.ym; }
+      pos.push(NOSE-s, y, z);
+      let cc=cWhite;
+      if (y < p.ym - p.dn*0.36) cc=cBelly;
+      if (y > p.ym - p.dn*0.31 && y < p.ym - p.dn*0.23 && s>8 && s<64) cc=cNavy;
+      if (y > p.ym - p.dn*0.21 && y < p.ym - p.dn*0.17 && s>14 && s<62) cc=cTeal;
+      const yl=6.75+(s-2.6)*0.28; if (s>2.6 && s<5.7 && y>yl && y<yl+0.95) cc=cMask;
+      col.push(cc[0],cc[1],cc[2]);
+    }
+  });
+  for(let r=0;r<rings.length-1;r++) for(let j=0;j<SEG;j++){ const a=r*(SEG+1)+j, b=a+SEG+1; idx.push(a,a+1,b, b,a+1,b+1); }
+  const fg=new THREE.BufferGeometry(); fg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); fg.setAttribute('color',new THREE.Float32BufferAttribute(col,3)); fg.setIndex(idx); fg.computeVertexNormals();
+  const fus=new THREE.Mesh(fg, new THREE.MeshStandardMaterial({vertexColors:true, roughness:.45, metalness:.08})); g.add(fus);
+
+  // belly fairing
+  const bf=new THREE.Mesh(new THREE.SphereGeometry(1,32,16), new THREE.MeshStandardMaterial({color:0xb4b9c1, roughness:.45, metalness:.1})); bf.scale.set(16,1.35,3.45); bf.position.set(2,2.55,0); g.add(bf);
+
+  /* --- lifting surfaces --- */
+  function liftSurf(secs, thick, mat, nC=14, camber=0, uvTex=false){
+    const tv=[]; for(let i=0;i<=nC;i++) tv.push((1-Math.cos(Math.PI*i/nC))/2);
+    const loop=[]; for(let i=nC;i>=0;i--) loop.push([tv[i],1]); for(let i=1;i<=nC;i++) loop.push([tv[i],-1]);
+    const P=[], UV=[], I=[]; const L=loop.length;
+    secs.forEach((sc,k)=>{ for(const [t,sg] of loop){
+      const yt=5*sc.tc*sc.chord*(0.2969*Math.sqrt(t)-0.126*t-0.3516*t*t+0.2843*t*t*t-0.1036*t*t*t*t);
+      const x=sc.le.x - t*sc.chord; let y=sc.le.y, z=sc.le.z;
+      if (thick==='y') y += camber*sc.chord*4*t*(1-t) + sg*yt; else z += sg*yt;
+      P.push(x,y,z); UV.push(sg>0 ? t : 1-t, k/(secs.length-1)); } });
+    for(let k=0;k<secs.length-1;k++) for(let j=0;j<L-1;j++){ const a=k*L+j, b=(k+1)*L+j; I.push(a,b,a+1, b,b+1,a+1); }
+    const last=(secs.length-1)*L; let cx=0,cy=0,cz=0; for(let j=0;j<L;j++){ cx+=P[(last+j)*3]; cy+=P[(last+j)*3+1]; cz+=P[(last+j)*3+2]; }
+    const ci=P.length/3; P.push(cx/L,cy/L,cz/L); UV.push(0.5,1); for(let j=0;j<L-1;j++) I.push(last+j, ci, last+j+1);
+    const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); geo.setAttribute('uv',new THREE.Float32BufferAttribute(UV,2)); geo.setIndex(I); geo.computeVertexNormals();
+    return new THREE.Mesh(geo, mat);
+  }
+  const dih=Math.tan(5.6*D2R);
+  const wingY = z => 3.15 + (z-2.6)*dih;
+  AC.wingY = wingY;
+  for (const sd of [-1,1]){
+    const S=(z,le,te,tc)=>({le:V3(le, wingY(z), sd*z), chord:le-te, tc});
+    g.add(liftSurf([S(2.6,12.5,-6.9,.135), S(14,4.6,-9.0,.11), S(27,-4.5,-13.3,.095), S(39.8,-13.4,-17.6,.085)], 'y', M.wing, 16, 0.018));
+    const ty=wingY(39.8);
+    g.add(liftSurf([{le:V3(-12.9,ty-1.3,sd*39.85),chord:3.7,tc:.07},{le:V3(-15.7,ty+2.3,sd*39.9),chord:2.1,tc:.07}],'z',M.wing,8));
+    g.add(liftSurf([{le:V3(-19.5,6.7,sd*1.5),chord:9.5,tc:.1},{le:V3(-29.8,6.7+13.7*Math.tan(7*D2R),sd*15.2),chord:3.2,tc:.09}],'y',M.wing,12));
+    // flap-track fairings
+    for (const z of [8,17,24,32]){ const f=new THREE.Mesh(new THREE.SphereGeometry(1,12,8), M.wing); const teX = z<14 ? -6.9-(z-2.6)/11.4*2.1 : -9-(z-14)/25.8*8.6; f.scale.set(3.2,0.45,0.35); f.position.set(teX+0.6, wingY(z)-0.55, sd*z); g.add(f); }
+  }
+  // fin with tail art
+  const finTex = canvasTex(512,512,(x,w,h)=>{
+    x.fillStyle='#14224f'; x.fillRect(0,0,w,h);
+    const bands=[['#38f0b4',0.5],['#2bc1d8',0.42],['#8b6cff',0.34]];
+    bands.forEach(([c,yy],i)=>{ const gr=x.createLinearGradient(0,0,w,0); gr.addColorStop(0,'rgba(0,0,0,0)'); gr.addColorStop(.35,c); gr.addColorStop(1,'rgba(0,0,0,0)');
+      x.strokeStyle=gr; x.lineWidth=28-i*6; x.beginPath(); for(let k=0;k<=40;k++){ const u=k/40; const yv=h*(1-(yy+0.18*Math.sin(u*3.2+i)+u*0.18)); k?x.lineTo(u*w,yv):x.moveTo(u*w,yv);} x.stroke(); });
+    x.fillStyle='rgba(255,255,255,.9)'; x.beginPath(); const sx=w*0.42, sy=h*0.3; for(let k=0;k<10;k++){ const r=k%2?10:28, a=k/10*Math.PI*2-Math.PI/2; x.lineTo(sx+Math.cos(a)*r, sy+Math.sin(a)*r);} x.fill();
+  });
+  const fin = liftSurf([{le:V3(-12.0,8.3,0),chord:19.8,tc:.11},{le:V3(-25.26,24.1,0),chord:5.4,tc:.09}],'z', new THREE.MeshStandardMaterial({map:finTex, roughness:.4, metalness:.1, side:THREE.DoubleSide}), 14);
+  g.add(fin);
+
+  /* --- cabin windows (instanced, glowing) --- */
+  const DOORS = [
+    {id:'M1',s:10.2,deck:'M',yaw:0}, {id:'M2',s:21.0,deck:'M',yaw:0}, {id:'M3',s:27.2,deck:'M',yaw:25}, {id:'M4',s:50.0,deck:'M',yaw:-18}, {id:'M5',s:58.2,deck:'M',yaw:8},
+    {id:'U1',s:15.2,deck:'U',yaw:0}, {id:'U2',s:35.0,deck:'U',yaw:40}, {id:'U3',s:52.5,deck:'U',yaw:-10}];
+  AC.DOORS=DOORS;
+  const winGeo=new THREE.PlaneGeometry(0.27,0.4); const winMat=new THREE.MeshBasicMaterial({color:0xffffff}); winMat.color.setScalar(1.7);
+  const wins=[];
+  const nearDoor=(s,deck)=>DOORS.some(d=>d.deck===deck && Math.abs(d.s-s)<1.05);
+  for (const sd of [-1,1]){
+    for (let s=7.6; s<=61.5; s+=0.98) if(!nearDoor(s,'M')) wins.push(surf(s,5.95,sd));
+    for (let s=11.8; s<=56.5; s+=0.98) if(!nearDoor(s,'U') && !(s>17.4 && s<17.6)) wins.push(surf(s,8.95,sd));
+  }
+  const wim=new THREE.InstancedMesh(winGeo, winMat, wins.length); const dmy=new THREE.Object3D(); const wc=new THREE.Color();
+  wins.forEach((w,i)=>{ dmy.position.copy(w.pos).addScaledVector(w.n,0.025); dmy.lookAt(dmy.position.clone().add(w.n)); dmy.updateMatrix(); wim.setMatrixAt(i,dmy.matrix);
+    const k=0.75+Math.random()*0.25; wc.setRGB(1.0*k,0.8*k,0.5*k); if(Math.random()<0.06) wc.setRGB(0.25,0.2,0.14); wim.setColorAt(i,wc); });
+  g.add(wim); AC.windows=wim; AC.winMat=winMat;
+  // cockpit glow (faint instrument light behind the mask)
+  const ck=new THREE.Mesh(new THREE.PlaneGeometry(2.2,0.5), new THREE.MeshBasicMaterial({color:0x1d4a5a})); ck.position.set(NOSE-3.6,7.1,0); ck.rotation.set(0,Math.PI/2,0); ck.visible=false; g.add(ck);
+
+  /* --- doors (panels that light up when open) --- */
+  const doorTex=canvasTex(64,128,(x,w,h)=>{ x.clearRect(0,0,w,h); x.strokeStyle='rgba(60,66,78,.95)'; x.lineWidth=4; x.beginPath(); x.roundRect? x.roundRect(4,4,w-8,h-8,10) : x.rect(4,4,w-8,h-8); x.stroke(); x.fillStyle='rgba(255,214,150,.9)'; x.beginPath(); x.arc(w/2,h*0.32,7,0,Math.PI*2); x.fill(); });
+  const doorClosed=new THREE.MeshBasicMaterial({map:doorTex, transparent:true, depthWrite:false});
+  AC.doors={};
+  for (const d of DOORS) for (const sd of [-1,1]){
+    const sill = d.deck==='M' ? 4.95 : 8.0, hgt = d.deck==='M'?1.93:1.85;
+    const c=surf(d.s, sill+hgt/2, sd);
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(1.07,hgt), doorClosed); m.position.copy(c.pos).addScaledVector(c.n,0.03); m.lookAt(m.position.clone().add(c.n)); g.add(m);
+    const key=d.id+(sd<0?'L':'R'); AC.doors[key]={mesh:m, d, side:sd, sill, center:c, open(o){ m.material = o? M.doorOpen : doorClosed; }};
+  }
+  // forward cargo door (starboard, lower deck) hinged at its top edge
+  {
+    const cs=17.5, top=4.45, bot=2.75; const ct=surf(cs, top, 1), cb=surf(cs,bot,1);
+    const piv=new THREE.Group(); piv.position.copy(ct.pos); g.add(piv);
+    const pan=new THREE.Mesh(new THREE.PlaneGeometry(2.7,1.72), new THREE.MeshStandardMaterial({color:0xdfe3e8, roughness:.5, side:THREE.DoubleSide}));
+    const dv=cb.pos.clone().sub(ct.pos); const ang=Math.atan2(dv.z, -dv.y);
+    pan.position.set(0,-0.86,0.02); pan.rotation.y=Math.PI/2; const tilt=new THREE.Group(); tilt.rotation.x=-ang; tilt.add(pan); piv.add(tilt);
+    const hole=new THREE.Mesh(new THREE.PlaneGeometry(2.6,1.62), new THREE.MeshBasicMaterial({color:0x2a2218})); hole.position.copy(surf(cs,(top+bot)/2,1).pos).add(V3(0,0,0.005)); hole.lookAt(hole.position.clone().add(surf(cs,(top+bot)/2,1).n)); hole.visible=false; g.add(hole);
+    AC.cargo={piv, tilt, ang, hole, set(p){ tilt.rotation.x = -ang - p*1.75; hole.visible=p>0.02; }};
+  }
+
+  /* --- engines --- */
+  const fanTex=canvasTex(256,256,(x,w,h)=>{ x.fillStyle='#16191e'; x.beginPath(); x.arc(128,128,128,0,Math.PI*2); x.fill();
+    x.translate(128,128); for(let i=0;i<22;i++){ x.rotate(Math.PI*2/22); x.fillStyle='#4b525c'; x.beginPath(); x.moveTo(30,-4); x.quadraticCurveTo(80,-22,124,-10); x.lineTo(124,2); x.quadraticCurveTo(80,-6,30,6); x.fill(); }
+    x.fillStyle='#e9ecf0'; x.beginPath(); x.arc(0,0,34,0,Math.PI*2); x.fill(); x.strokeStyle='#1b1e24'; x.lineWidth=5; x.beginPath(); for(let a=0;a<4.6;a+=0.1){ const r=a*7; x.lineTo(Math.cos(a)*r, Math.sin(a)*r);} x.stroke(); });
+  const nacPts=[[1.5,3.6],[1.64,3.5],[1.78,2.8],[1.83,1.5],[1.74,0.2],[1.5,-1.1],[1.05,-1.55],[0.97,-2.5],[0.6,-3.35],[0.22,-3.95],[0.02,-4.15]].map(p=>new THREE.Vector2(p[0],p[1]));
+  const nacGeo=new THREE.LatheGeometry(nacPts,40); nacGeo.rotateZ(-Math.PI/2);
+  const inGeo=new THREE.CylinderGeometry(1.47,1.47,0.9,40,1,true); inGeo.rotateZ(Math.PI/2);
+  const fanGeo=new THREE.CircleGeometry(1.45,40); fanGeo.rotateY(Math.PI/2);
+  const spGeo=new THREE.ConeGeometry(0.45,0.9,24); spGeo.rotateZ(-Math.PI/2);
+  AC.fans=[];
+  for (const [x,y,z] of [[5.6,2.5,14.6],[-2.2,3.5,25.7]]) for (const sd of [-1,1]){
+    const e=new THREE.Group(); e.position.set(x,y,sd*z);
+    e.add(new THREE.Mesh(nacGeo,M.nacelle));
+    const inn=new THREE.Mesh(inGeo,M.darkIn); inn.position.x=3.15; e.add(inn);
+    const fan=new THREE.Mesh(fanGeo,new THREE.MeshStandardMaterial({map:fanTex, roughness:.5, metalness:.4})); fan.position.x=2.75; e.add(fan); AC.fans.push(fan);
+    const sp=new THREE.Mesh(spGeo,M.nacelle); sp.position.x=3.1; fan.add(sp); sp.position.set(0.35,0,0);
+    const lip=new THREE.Mesh(new THREE.TorusGeometry(1.56,0.08,8,40), M.metal); lip.rotation.y=Math.PI/2; lip.position.x=3.58; e.add(lip);
+    const py=box(6.8,1.3,0.5,M.nacelle); py.position.set(-1.2,2.0,0); e.add(py);
+    g.add(e);
+  }
+
+  /* --- landing gear --- */
+  const wheel=(r,w)=>{ const gg=new THREE.Group(); const tg=new THREE.CylinderGeometry(r,r,w,22); tg.rotateX(Math.PI/2); gg.add(new THREE.Mesh(tg,M.tyre)); const hg=new THREE.CylinderGeometry(r*0.55,r*0.55,w+0.02,16); hg.rotateX(Math.PI/2); gg.add(new THREE.Mesh(hg,M.strut)); return gg; };
+  AC.gear=[];
+  function gearLeg(px,py,pz,len,wheels,r,axis,sign){
+    const piv=new THREE.Group(); piv.position.set(px,py,pz);
+    const leg=cyl(0.17,0.17,len,M.strut,10); leg.position.y=-len/2; piv.add(leg);
+    const bog=box(wheels.length>2?4.2:0.4,0.25,0.25,M.strut); bog.position.y=-len; piv.add(bog);
+    for (const [wx,wz] of wheels){ const w=wheel(r,0.5); w.position.set(wx,-len,wz); piv.add(w); }
+    const door=box(Math.max(1.6,Math.abs(wheels.length>2?4.2:1.6)),0.06,1.0,M.white); door.position.set(0,-0.25,sign*0.6); piv.add(door);
+    g.add(piv); AC.gear.push({piv,axis,sign});
+  }
+  gearLeg(33.6,2.4,0, 1.8, [[0,-0.45],[0,0.45]], 0.6, 'z', 1);
+  for (const sd of [-1,1]){
+    gearLeg(-1.8,2.3,sd*2.2, 1.67, [[-1.7,-0.72],[0,-0.72],[1.7,-0.72],[-1.7,0.72],[0,0.72],[1.7,0.72]], 0.63, 'z', -1);
+    gearLeg(1.8,3.0,sd*6.2, 2.37, [[-0.85,-0.72],[0.85,-0.72],[-0.85,0.72],[0.85,0.72]], 0.63, 'x', sd);
+  }
+
+  /* --- exterior lights --- */
+  const L=new Lights({min:2.2,max:60});
+  const ty=wingY(39.8);
+  AC.L={
+    navL:L.add(-13.5,ty,-40.05,0xff2020,1.2), navR:L.add(-13.5,ty,40.05,0x20ff60,1.2), tail:L.add(-32.9,8.15,0,0xffffff,0.9),
+    strL:L.add(-17.4,ty,-40.0,0xffffff,2.2), strR:L.add(-17.4,ty,40.0,0xffffff,2.2), strT:L.add(-33.0,7.9,0,0xffffff,1.8),
+    bcnT:L.add(10,10.5,0,0xff1a10,1.3), bcnB:L.add(-3,1.15,0,0xff1a10,1.3),
+    llL:L.add(12.2,3.7,-4.3,0xfff6e6,1.3), llR:L.add(12.2,3.7,4.3,0xfff6e6,1.3), taxi:L.add(34.1,2.7,0,0xfff6e6,1.0),
+    logoL:L.add(-23.5,8.0,-6.5,0xfff2dc,0.5), logoR:L.add(-23.5,8.0,6.5,0xfff2dc,0.5),
+  };
+  L.build(g); AC.lights=L;
+  // light that actually illuminates: landing/taxi spots + logo lights on the fin
+  const mkSpot=(c,i,dist,ang,pen,p,t)=>{ const s=new THREE.SpotLight(c,i,dist,ang,pen,1); s.position.copy(p); s.target.position.copy(t); g.add(s,s.target); return s; };
+  AC.land=[mkSpot(0xfff3e0,0,900,0.2,0.5,V3(12.2,3.6,-4.3),V3(220,-14,-8)), mkSpot(0xfff3e0,0,900,0.2,0.5,V3(12.2,3.6,4.3),V3(220,-14,8))];
+  AC.taxi=mkSpot(0xfff3e0,0,180,0.42,0.6,V3(34.1,2.6,0),V3(90,-4,0));
+  AC.logo=[mkSpot(0xfff0dc,1.6,30,0.75,0.5,V3(-23.5,8,-6.5),V3(-23,17,-0.3)), mkSpot(0xfff0dc,1.6,30,0.75,0.5,V3(-23.5,8,6.5),V3(-23,17,0.3))];
+  // fog-lit beams in front of the landing lights
+  const beamGeo=new THREE.ConeGeometry(16,170,24,1,true); beamGeo.translate(0,-85,0); beamGeo.rotateZ(Math.PI/2);
+  const beamMat=new THREE.ShaderMaterial({transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide, uniforms:{uA:{value:0}},
+    vertexShader:`varying float vT; void main(){ vT = clamp(position.x/170.0,0.0,1.0); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
+    fragmentShader:`uniform float uA; varying float vT; void main(){ float a = uA*(1.0-vT)*(1.0-vT)*smoothstep(0.0,0.04,vT); gl_FragColor=vec4(vec3(1.0,0.95,0.85)*a,1.0);} `});
+  AC.beamMat=beamMat;
+  for (const sd of [-1,1]){ const b=new THREE.Mesh(beamGeo,beamMat); b.position.set(12.4,3.6,sd*4.3); b.rotation.z=-4.5*D2R; b.renderOrder=6; g.add(b); }
+
+  scene.add(g);
+}
+buildA380();
+
+/* --- escape slides --- */
+const SLIDES={};
+function buildSlides(){
+  for (const key in AC.doors){
+    const dr=AC.doors[key]; const d=dr.d, sd=dr.side;
+    const ys=dr.sill, D = d.deck==='M'? 9.8 : 15.5, W=1.9;
+    const base=surf(d.s, ys, sd);
+    const grp=new THREE.Group(); grp.position.copy(base.pos).add(V3(0,0,sd*0.15));
+    const yo=d.yaw*D2R; const dx=Math.sin(yo), dz=sd*Math.cos(yo); grp.rotation.y=headingOf(dx,dz);
+    const B=(t)=>{ const p0=[0,0],p1=[0.14*D,-0.06*ys],p2=[0.62*D,-ys+0.55],p3=[D,-ys+0.4]; const u=1-t; return [u*u*u*p0[0]+3*u*u*t*p1[0]+3*u*t*t*p2[0]+t*t*t*p3[0], u*u*u*p0[1]+3*u*u*t*p1[1]+3*u*t*t*p2[1]+t*t*t*p3[1]]; };
+    const N=28, P=[], I=[];
+    for (let i=0;i<=N;i++){ const [u,h]=B(i/N); P.push(u,h,-W/2, u,h,W/2); if(i<N){ const a=i*2; I.push(a,a+2,a+1, a+1,a+2,a+3); } }
+    const bg=new THREE.BufferGeometry(); bg.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); bg.setIndex(I); bg.computeVertexNormals();
+    grp.add(new THREE.Mesh(bg,M.slide));
+    for (const zz of [-W/2-0.05, W/2+0.05]){ const cv=new THREE.CatmullRomCurve3(Array.from({length:N+1},(_,i)=>{ const [u,h]=B(i/N); return V3(u,h+0.28,zz); })); grp.add(new THREE.Mesh(new THREE.TubeGeometry(cv,40,0.3,10,false),M.slideTube)); }
+    const head=new THREE.Mesh(new THREE.CylinderGeometry(0.32,0.32,W+0.7,12), M.slideTube); head.rotation.x=Math.PI/2; head.position.set(0.3,0.25,0); grp.add(head);
+    const toe=head.clone(); const [tu,th]=B(1); toe.position.set(tu,th+0.28,0); grp.add(toe);
+    grp.scale.setScalar(0.001); grp.visible=false; AC.group.add(grp);
+    SLIDES[key]={grp, door:dr};
+  }
+}
+buildSlides();
+
+/* =========================================================
+   Stand-local group: coordinates identical to the parked aircraft's
+   ========================================================= */
+const standGroup=new THREE.Group(); standGroup.position.set(STAND.x,0,STAND.z); standGroup.rotation.y=-Math.PI/2; scene.add(standGroup);
+const SV=(x,z,y=0)=>V3(x,y,z);
+function placeOnPath(obj, reverse){ return (P,T)=>{ obj.position.set(P.x,0,P.z); let h=headingOf(T.x,T.z); if(reverse) h+=Math.PI; obj.rotation.y=h; }; }
+function vehLights(parent, list){ const L=new Lights({min:1.8,max:36}); const ids=list.map(l=>L.add(...l)); L.build(parent); return {L,ids}; }
+const beacons=[];   // amber rotating beacons on GSE
+
+/* --- jet bridges --- */
+function buildBridge(pivot, stow, doorKey, name){
+  const root=new THREE.Group(); standGroup.add(root);
+  const rot=cyl(2.4,2.4,pivot.y+3.2,M.bridge,24); rot.position.set(pivot.x,(pivot.y+3.2)/2,pivot.z); root.add(rot);
+  const tunnel=new THREE.Group(); tunnel.position.copy(pivot); root.add(tunnel);
+  const winT=canvasTex(256,64,(x,w,h)=>{ x.fillStyle='#7d8590'; x.fillRect(0,0,w,h); for(let i=0;i<4;i++){ x.fillStyle='#ffd9a0'; x.fillRect(10+i*62,18,44,22);} x.fillStyle='#5f6670'; x.fillRect(0,54,w,10); });
+  winT.wrapS=THREE.RepeatWrapping; winT.repeat.set(3,1);
+  const winE=canvasTex(256,64,(x,w,h)=>{ x.fillStyle='#000'; x.fillRect(0,0,w,h); for(let i=0;i<4;i++){ x.fillStyle='#ffd9a0'; x.fillRect(10+i*62,18,44,22);} }); winE.wrapS=THREE.RepeatWrapping; winE.repeat.set(3,1);
+  const side=new THREE.MeshStandardMaterial({map:winT, emissive:0xffffff, emissiveMap:winE, emissiveIntensity:1.2, roughness:.5, metalness:.3});
+  const secs=[]; const SL=13; const dims=[[3.0,2.8],[3.2,3.0],[3.4,3.2]];
+  for (const [w,h] of dims){ const m=new THREE.Mesh(new THREE.BoxGeometry(SL,h,w), [M.bridge,M.bridge,M.bridge,M.bridge,side,side]); tunnel.add(m); secs.push({m,h}); }
+  const cab=new THREE.Group(); root.add(cab);
+  const cb=box(3.2,3.1,3.6,M.bridge); cb.position.set(0,1.55,0); cab.add(cb);
+  const bel=box(0.8,2.9,3.2,M.blackV); bel.position.set(1.9,1.5,0); cab.add(bel);
+  const cw=new THREE.Mesh(new THREE.PlaneGeometry(2.6,0.9), new THREE.MeshBasicMaterial({color:0xffd9a0})); cw.position.set(0,2.2,1.81); cab.add(cw);
+  const cw2=cw.clone(); cw2.position.z=-1.81; cw2.rotation.y=Math.PI; cab.add(cw2);
+  const col=new THREE.Group(); root.add(col);
+  const post1=box(0.35,1,0.35,M.greyV), post2=post1.clone(); post1.position.z=-1.0; post2.position.z=1.0; col.add(post1,post2);
+  const axle=box(0.5,0.4,3.0,M.blackV); axle.position.y=0.6; col.add(axle);
+  for (const z of [-1.2,1.2]){ const tg=new THREE.CylinderGeometry(0.55,0.55,0.45,16); tg.rotateX(Math.PI/2); const w=new THREE.Mesh(tg,M.tyre); w.position.set(0,0.55,z); col.add(w); }
+  const bl=vehLights(cab,[[0,3.3,0,0xff1a10,0.4]]);
+  // docked geometry from the door
+  const door=AC.doors[doorKey]; const c=door.center; const nh=V3(c.n.x,0,c.n.z).normalize();
+  const contact=V3(c.pos.x, door.sill, c.pos.z).addScaledVector(nh,0.15);
+  const E=contact.clone().addScaledVector(nh,3.4);
+  const dock={yaw:headingOf(E.x-pivot.x,E.z-pivot.z), L:Math.hypot(E.x-pivot.x,E.z-pivot.z), h:door.sill, cab:headingOf(-nh.x,-nh.z)};
+  const B={root,p:0,state:'away',door:doorKey,name};
+  B.set=(p)=>{ B.p=p; const q=smooth(p);
+    const yaw=lerpAng(stow.yaw,dock.yaw,q), L=lerp(stow.L,dock.L,q), h=lerp(pivot.y,dock.h,q); const dh=h-pivot.y; const along=Math.hypot(L,dh);
+    tunnel.rotation.set(0,yaw,Math.atan2(dh,L),'YZX');
+    secs.forEach((s,i)=>{ const st=(along-SL)*i/(secs.length-1); s.m.position.set(st+SL/2, s.h/2, 0); });
+    const dir=V3(Math.cos(yaw),0,-Math.sin(yaw)); const Ep=pivot.clone().addScaledVector(dir,L); Ep.y=h;
+    const cy=lerpAng(yaw, dock.cab, smooth(clamp(p*1.3-0.3,0,1)));
+    cab.rotation.y=cy; cab.position.copy(Ep).addScaledVector(V3(Math.cos(cy),0,-Math.sin(cy)),1.7); cab.position.y=h-0.05;
+    const f=0.74; const Cp=pivot.clone().addScaledVector(dir,L*f); const ch=pivot.y+dh*f;
+    col.position.set(Cp.x,0,Cp.z); col.rotation.y=yaw; post1.scale.y=post2.scale.y=Math.max(0.2,ch-0.6); post1.position.y=post2.position.y=0.6+(ch-0.6)/2;
+  };
+  B.set(0); B.lights=bl;
+  return B;
+}
+const BRIDGES=[ buildBridge(SV(47,-13,8.6), {yaw:headingOf(-1,-0.36), L:14.5}, 'U1L', 'upper'),
+                buildBridge(SV(47,-27,5.6), {yaw:headingOf(-1,-0.22), L:16.5}, 'M2L', 'main') ];
+
+/* --- towbarless tug --- */
+function buildTug(){
+  const g=new THREE.Group(); standGroup.add(g);
+  const body=box(6.2,1.15,4.2,M.yellowV); body.position.set(-1.3,0.95,0); g.add(body);
+  for (const z of [-1.55,1.55]){ const arm=box(2.6,0.9,1.1,M.yellowV); arm.position.set(3.1,0.85,z); g.add(arm); }
+  const cradle=box(0.4,0.5,2.0,M.blackV); cradle.position.set(1.9,0.55,0); g.add(cradle);
+  const cab=box(1.5,0.85,1.7,M.glass); cab.position.set(-2.8,1.95,1.1); g.add(cab);
+  const cabR=box(1.6,0.12,1.8,M.yellowV); cabR.position.set(-2.8,2.42,1.1); g.add(cabR);
+  for (const [x,z] of [[-3,-1.85],[-3,1.85],[2.4,-1.85],[2.4,1.85]]){ const tg=new THREE.CylinderGeometry(0.6,0.6,0.5,16); tg.rotateX(Math.PI/2); const w=new THREE.Mesh(tg,M.tyre); w.position.set(x,0.6,z); g.add(w); }
+  const vl=vehLights(g,[[-2.8,2.6,1.1,0xffa21a,0.45],[4.4,1.0,-1.6,0xfff4e0,0.35],[4.4,1.0,1.6,0xfff4e0,0.35],[-4.45,1.0,-1.6,0xff2a1a,0.3],[-4.45,1.0,1.6,0xff2a1a,0.3]]);
+  beacons.push({L:vl.L,i:vl.ids[0],ph:0.3});
+  return {g, state:'away', staging:SV(47,24)};
+}
+const TUG=buildTug();
+const TUG_DOCK_X=36.8;
+const TUG_IN=rounded(pts2([[47,24],[47,0],[TUG_DOCK_X,0]]),[0,3.5,0],1).profile({vmax:4,alat:0.8,decel:0.8});
+const TUG_OUT=rounded(pts2([[-100,-60+TUG_DOCK_X],[-100,-14],[-62,24],[47,24]]),[0,10,10,0],1).profile({vmax:6,alat:0.9,decel:0.8});
+function tugAtStaging(){ TUG.g.position.copy(TUG.staging); TUG.g.rotation.y=headingOf(0,-1); }
+tugAtStaging();
+
+/* --- catering high-loader --- */
+function buildCatering(){
+  const g=new THREE.Group(); standGroup.add(g);
+  const ch=box(9.5,0.45,2.4,M.greyV); ch.position.set(0,0.75,0); g.add(ch);
+  const cab=box(1.8,2.0,2.45,M.whiteV); cab.position.set(3.85,1.95,0); g.add(cab);
+  const ws=new THREE.Mesh(new THREE.PlaneGeometry(2.1,0.9),M.glass); ws.position.set(4.76,2.3,0); ws.rotation.y=Math.PI/2; g.add(ws);
+  for (const [x,z] of [[-3.2,-1.15],[-3.2,1.15],[3.4,-1.15],[3.4,1.15]]){ const tg=new THREE.CylinderGeometry(0.5,0.5,0.4,16); tg.rotateX(Math.PI/2); const w=new THREE.Mesh(tg,M.tyre); w.position.set(x,0.5,z); g.add(w); }
+  const lift=new THREE.Group(); g.add(lift);
+  const bt=canvasTex(512,128,(x,w,h)=>{ x.fillStyle='#e9edf3'; x.fillRect(0,0,w,h); x.fillStyle='#1b2a5a'; x.fillRect(0,h-26,w,26); x.fillStyle='#1b2a5a'; x.font='700 54px Arial, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('INFLIGHT CATERING',w/2,h*0.4); });
+  const bm=new THREE.MeshStandardMaterial({map:bt, roughness:.6});
+  const bx=new THREE.Mesh(new THREE.BoxGeometry(7,2.6,2.5),[M.whiteV,M.whiteV,M.whiteV,M.whiteV,bm,bm]); bx.position.set(-0.9,1.3,0); lift.add(bx);
+  const plat=box(1.6,0.12,2.3,M.greyV); lift.add(plat);
+  const rails=box(1.6,0.9,0.06,M.metal); rails.position.set(0,0.5,1.12); plat.add(rails); const r2=rails.clone(); r2.position.z=-1.12; plat.add(r2);
+  const bars=[]; for (const z of [-1.0,1.0]) for (const s of [-1,1]){ const b=box(6.4,0.14,0.14,M.metal); g.add(b); bars.push({b,s,z}); }
+  const vl=vehLights(g,[[3.85,3.05,0,0xffa21a,0.45],[4.8,1.2,-0.95,0xfff4e0,0.35],[4.8,1.2,0.95,0xfff4e0,0.35],[-4.8,1.0,-1.0,0xff2a1a,0.3],[-4.8,1.0,1.0,0xff2a1a,0.3]]);
+  beacons.push({L:vl.L,i:vl.ids[0],ph:0.6});
+  const T={g, lift, plat, state:'away'};
+  T.setLift=(floor, platOut)=>{ lift.position.y=floor-1.0; plat.position.set(2.6-0.8+platOut*1.4, 0.06, 0);
+    const h=Math.max(0.15, floor-1.0); const a=Math.asin(clamp(h/6.3,0,0.99));
+    for (const {b,s,z} of bars){ b.position.set(-0.9, 0.95+h/2, z); b.rotation.set(0,0,s*a); b.scale.x=1; } };
+  T.setLift(1.0,0);
+  return T;
+}
+const CATER=buildCatering();
+const CATER_STOP = 3.05 + 5.25;
+const CATER_PATH = rounded(pts2([[28,54],[-18,54],[-18,CATER_STOP]]),[0,10,0],1).profile({vmax:6,alat:0.9,decel:0.8});
+CATER_PATH.at(0,_P,_T); placeOnPath(CATER.g,false)(_P,_T);
+
+/* --- container loader + baggage train --- */
+function buildLoader(){
+  const g=new THREE.Group(); standGroup.add(g);
+  const ch=box(11,0.5,3.0,M.yellowV); ch.position.set(0,0.55,0); g.add(ch);
+  for (const x of [-4.2,0,4.2]) for (const z of [-1.3,1.3]){ const tg=new THREE.CylinderGeometry(0.36,0.36,0.3,14); tg.rotateX(Math.PI/2); const w=new THREE.Mesh(tg,M.tyre); w.position.set(x,0.36,z); g.add(w); }
+  const cab=box(1.6,1.6,1.1,M.glass); cab.position.set(-0.2,1.6,1.9); g.add(cab);
+  const front=new THREE.Group(); g.add(front); const fp=box(5,0.25,3.3,M.greyV); fp.position.set(3.0,0,0); front.add(fp);
+  for (const z of [-1.55,1.55]){ const r=box(5,0.8,0.06,M.metal); r.position.set(3.0,0.5,z); front.add(r); }
+  const rear=new THREE.Group(); g.add(rear); const rp=box(5.2,0.25,3.1,M.greyV); rp.position.set(-2.9,0,0); rear.add(rp);
+  for (const z of [-1.5,1.5]){ const r=box(5.2,0.6,0.06,M.metal); r.position.set(-2.9,0.4,z); rear.add(r); }
+  const legsF=[], legsR=[];
+  for (const z of [-1.2,1.2]) for (const s of [-1,1]){ const b=box(4.4,0.14,0.14,M.metal); g.add(b); legsF.push({b,s,z}); const b2=box(4.6,0.14,0.14,M.metal); g.add(b2); legsR.push({b:b2,s,z}); }
+  const vl=vehLights(g,[[-0.2,2.55,1.9,0xffa21a,0.45]]); beacons.push({L:vl.L,i:vl.ids[0],ph:0.1});
+  const K={g,front,rear,state:'away'};
+  K.set=(hf,hr)=>{ front.position.y=hf; rear.position.y=hr;
+    for (const {b,s,z} of legsF){ const h=Math.max(0.1,hf-0.8); b.position.set(3.0,0.8+h/2,z); b.rotation.set(0,0,s*Math.asin(clamp(h/4.3,0,0.99))); }
+    for (const {b,s,z} of legsR){ const h=Math.max(0.1,hr-0.8); b.position.set(-2.9,0.8+h/2,z); b.rotation.set(0,0,s*Math.asin(clamp(h/4.5,0,0.99))); } };
+  K.set(0.95,0.75);
+  return K;
+}
+const LOADER=buildLoader();
+const LOADER_STOP=3.15+5.5, CARGO_X=NOSE-17.5;
+const LOADER_PATH=rounded(pts2([[30,36],[CARGO_X,24],[CARGO_X,LOADER_STOP]]),[0,8,0],1).profile({vmax:4.5,alat:0.8,decel:0.7});
+LOADER_PATH.at(0,_P,_T); placeOnPath(LOADER.g,false)(_P,_T);
+
+function ld3Geo(){ const s=new THREE.Shape(); s.moveTo(-0.78,0); s.lineTo(0.78,0); s.lineTo(0.78,1.63); s.lineTo(-1.23,1.63); s.lineTo(-1.23,0.62); s.lineTo(-0.78,0); const g=new THREE.ExtrudeGeometry(s,{depth:1.53,bevelEnabled:false}); g.translate(0.22,0,-0.765); return g; }
+const LD3G=ld3Geo();
+function buildTrain(){
+  const cars=[]; const mk=(len)=>{ const g=new THREE.Group(); standGroup.add(g); return g; };
+  const tr=mk(); const tb=box(2.8,1.1,1.6,M.whiteV); tb.position.set(0,0.85,0); tr.add(tb); const tc=box(1.1,0.9,1.4,M.glass); tc.position.set(-0.5,1.85,0); tr.add(tc); const troof=box(1.3,0.1,1.6,M.whiteV); troof.position.set(-0.5,2.35,0); tr.add(troof);
+  for (const [x,z] of [[-0.9,-0.7],[-0.9,0.7],[0.9,-0.7],[0.9,0.7]]){ const tg=new THREE.CylinderGeometry(0.35,0.35,0.3,12); tg.rotateX(Math.PI/2); const w=new THREE.Mesh(tg,M.tyre); w.position.set(x,0.35,z); tr.add(w); }
+  const vl=vehLights(tr,[[-0.5,2.5,0,0xffa21a,0.4],[1.42,0.9,-0.6,0xfff4e0,0.3],[1.42,0.9,0.6,0xfff4e0,0.3]]); beacons.push({L:vl.L,i:vl.ids[0],ph:0.8});
+  cars.push({g:tr, off:0});
+  const boxes=[];
+  for (let i=0;i<3;i++){ const d=mk(); const deck=box(2.4,0.12,1.8,M.greyV); deck.position.y=0.56; d.add(deck); const tow=box(1.0,0.08,0.08,M.metal); tow.position.set(1.6,0.4,0); d.add(tow);
+    for (const [x,z] of [[-0.8,-0.65],[-0.8,0.65],[0.8,-0.65],[0.8,0.65]]){ const tg=new THREE.CylinderGeometry(0.22,0.22,0.15,10); tg.rotateX(Math.PI/2); const w=new THREE.Mesh(tg,M.tyre); w.position.set(x,0.22,z); d.add(w); }
+    const c=new THREE.Mesh(LD3G,M.ld3); c.rotation.y=Math.PI/2; c.position.y=0.62; d.add(c); boxes.push({mesh:c, dolly:d});
+    cars.push({g:d, off:4.0+3.0*i}); }
+  return {cars, boxes, state:'away'};
+}
+const TRAIN=buildTrain();
+const TRAIN_LINE=16.0;
+const TRAIN_IN=rounded(pts2([[40,66],[40,TRAIN_LINE],[6,TRAIN_LINE]]),[0,8,0],1).profile({vmax:5,alat:0.9,decel:0.8});
+const TRAIN_OUT=rounded(pts2([[30,TRAIN_LINE],[5,TRAIN_LINE],[5,72],[40,72],[40,54]]),[0,6,6,6,0],1).profile({vmax:5,alat:0.9,decel:0.8});
+function trainApply(path){ return (P,T,m)=>{ for (const c of TRAIN.cars){ path.at(Math.max(0,m.d-c.off),_P,_T); c.g.position.set(_P.x,0,_P.z); c.g.rotation.y=headingOf(_T.x,_T.z); } }; }
+const TRAIN_START=12;
+function trainAtStaging(){ trainApply(TRAIN_IN)(null,null,{d:TRAIN_START}); }
+trainAtStaging();
+// distance along TRAIN_IN where dolly i sits beside the loader
+const trainStopFor = i => { const target=CARGO_X; const P0=TRAIN_IN.pts; for(let k=0;k<P0.length;k++){ if (Math.abs(P0[k].z-TRAIN_LINE)<0.01 && P0[k].x<=target) return TRAIN_IN.cum[k] + TRAIN.cars[i+1].off; } return TRAIN_IN.len; };
+
+/* =========================================================
+   Aircraft state, attitude and movement
+   ========================================================= */
+const ac = { phase:'lineup', v:0, d:0, heading:0, pitch:0, roll:0, gear:1, fan:0.25, engines:true, landReq:false, pitchT:0, alpha:0, prevH:0, yawRate:0, onGround:true };
+AC.group.position.copy(V3(-1400,0,0));
+let rate=1, ff=1;
+
+function setGear(p){ ac.gear=p; for (const gr of AC.gear){ const a=(1-p)*Math.PI*0.5; if (gr.axis==='z') gr.piv.rotation.set(0,0,gr.sign*a); else gr.piv.rotation.set(-gr.sign*a,0,0); gr.piv.visible = p>0.02; } }
+setGear(1);
+let gearBusy=false;
+function gearTo(down){ if (gearBusy) return; const from=ac.gear, to=down?1:0; if (from===to) return; gearBusy=true; tween(9, p=>setGear(lerp(from,to,p))).then(()=>gearBusy=false); }
+
+function applyAttitude(dt){
+  AC.group.rotation.set(ac.roll, ac.heading, ac.pitch, 'YZX');
+}
+function groundApply(reverse){ return (P,T,m,dt)=>{
+  AC.group.position.copy(P); let h=headingOf(T.x,T.z); if (reverse) h+=Math.PI; ac.heading=h; ac.v=m.v*(reverse?-1:1);
+  ac.pitch = Math.max(0, ac.pitch - 2.2*D2R*dt); ac.roll *= 0.9; applyAttitude(dt); }; }
+
+function flightStep(path, dt, alpha, wrap){
+  ac.d += ac.v*dt; if (wrap) ac.d %= path.len;
+  path.at(ac.d,_P,_T); AC.group.position.copy(_P);
+  const h=headingOf(_T.x,_T.z); const yr=dt>0? angDiff(ac.heading,h)/dt : 0; ac.heading=h;
+  ac.yawRate=lerp(ac.yawRate, yr, Math.min(1,dt*2.0));
+  const bank=clamp(-Math.atan(ac.v*ac.yawRate/9.81), -32*D2R, 32*D2R);
+  ac.roll=lerp(ac.roll, bank, Math.min(1,dt*1.5));
+  const gamma=Math.asin(clamp(_T.y,-1,1));
+  const target=gamma+alpha;
+  ac.pitch += clamp(target-ac.pitch, -3*D2R*dt, 3*D2R*dt);
+  applyAttitude(dt);
+  return _P;
+}
+
+/* =========================================================
+   Services
+   ========================================================= */
+let seqBusy=false;           // a full sequence (takeoff from gate, taxi) is running
+const SVC = {
+  bridges:{on:false,busy:false}, slides:{on:false,busy:false}, cater:{on:false,busy:false}, bags:{on:false,busy:false}, tug:{on:false,busy:false}
+};
+function say(t){ $('#msg').textContent=t; }
+function anyBusy(){ return Object.values(SVC).some(s=>s.busy) || seqBusy; }
+
+async function bridgesDock(){ const s=SVC.bridges; s.busy=true; refreshUI(); say('Jet bridges moving to doors U1L (upper deck) and M2L (main deck).');
+  await tween(9, p=>BRIDGES.forEach(b=>b.set(p)));
+  BRIDGES.forEach(b=>AC.doors[b.door].open(true)); s.on=true; s.busy=false; say('Both jet bridges docked. Doors U1L and M2L open for boarding.'); refreshUI(); }
+async function bridgesRetract(){ const s=SVC.bridges; s.busy=true; refreshUI(); BRIDGES.forEach(b=>AC.doors[b.door].open(false)); say('Doors closed, jet bridges retracting.');
+  await wait(1); await tween(8, p=>BRIDGES.forEach(b=>b.set(1-p))); s.on=false; s.busy=false; say('Jet bridges parked clear of the aircraft.'); refreshUI(); }
+
+function blockedDoors(){ const b=new Set(); if (SVC.bridges.on) { b.add('U1L'); b.add('M2L'); } if (SVC.cater.on) b.add('M5R'); if (SVC.bags.on) { b.add('M2R'); b.add('U1R'); b.add('M1R'); } return b; }
+let slideSet=[];
+async function slidesDeploy(){ const s=SVC.slides; s.busy=true; refreshUI();
+  const blk=blockedDoors(); slideSet=Object.keys(SLIDES).filter(k=>!blk.has(k));
+  say(`Evacuation! ${slideSet.length} doors open and slides inflate${blk.size? ' (doors at bridges and vehicles stay disarmed)':''}.`);
+  slideSet.forEach((k,i)=>{ AC.doors[k].open(true); });
+  await Promise.all(slideSet.map((k,i)=> wait(0.15*i + Math.random()*0.4).then(()=>{ const g=SLIDES[k].grp; g.visible=true; return tween(4.5, p=>g.scale.setScalar(Math.max(0.001,p)), easeOutBack); })));
+  s.on=true; s.busy=false; say(`${slideSet.length} escape slides deployed — the A380 carries 16, 10 on the main deck and 6 on the upper deck.`); refreshUI(); }
+async function slidesStow(fast){ const s=SVC.slides; s.busy=true; refreshUI(); say('Deflating and restowing the slides.');
+  await Promise.all(slideSet.map(k=>{ const g=SLIDES[k].grp; return tween(fast?1.5:3, p=>g.scale.setScalar(Math.max(0.001,1-p))).then(()=>{ g.visible=false; AC.doors[k].open(false); }); }));
+  slideSet=[]; s.on=false; s.busy=false; say('Slides stowed, doors closed and re-armed.'); refreshUI(); }
+
+async function caterArrive(){ const s=SVC.cater; s.busy=true; refreshUI(); say('Catering high-loader heading to door M5R.');
+  await drive(CATER_PATH, placeOnPath(CATER.g,false), {accel:1.0, decel:0.8});
+  say('Raising the catering body to main-deck sill height (4.95 m).');
+  await tween(6, p=>CATER.setLift(lerp(1.0,4.95,p),0)); await tween(2, p=>CATER.setLift(4.95,p));
+  AC.doors.M5R.open(true); s.on=true; s.busy=false; say('Catering docked at M5R. Galley carts being exchanged.'); refreshUI(); }
+async function caterLeave(){ const s=SVC.cater; s.busy=true; refreshUI(); AC.doors.M5R.open(false); say('Catering truck lowering and pulling back.');
+  await tween(1.5, p=>CATER.setLift(4.95,1-p)); await tween(5, p=>CATER.setLift(lerp(4.95,1.0,p),0));
+  const rev=new Path(CATER_PATH.pts.slice().reverse()).profile({vmax:4,alat:0.8,decel:0.8});
+  await drive(rev, placeOnPath(CATER.g,true), {accel:0.8});
+  s.on=false; s.busy=false; say('Catering truck back at the service road.'); refreshUI(); }
+
+async function bagsLoad(){ const s=SVC.bags; s.busy=true; refreshUI(); say('Container loader heading to the forward cargo door.');
+  TRAIN.boxes.forEach(b=>{ b.mesh.visible=true; b.dolly.add(b.mesh); b.mesh.position.set(0,0.62,0); b.mesh.rotation.set(0,Math.PI/2,0); });
+  await drive(LOADER_PATH, placeOnPath(LOADER.g,false), {accel:0.8, decel:0.7});
+  say('Opening the forward cargo door and raising the bridge platform.');
+  await tween(4, p=>AC.cargo.set(p));
+  await tween(4, p=>LOADER.set(lerp(0.95,2.75,p),0.75));
+  // baggage train: stop each dolly beside the loader's rear platform
+  let dCur=TRAIN_START;
+  for (let i=0;i<3;i++){
+    const stop=trainStopFor(i);
+    say(`Tug positioning container ${i+1} of 3 (LD3) at the loader.`);
+    await drive(TRAIN_IN, trainApply(TRAIN_IN), {d0:dCur, dEnd:stop, accel:0.8, decel:0.8}); dCur=stop;
+    const box=TRAIN.boxes[i]; const w=new THREE.Vector3(); box.mesh.getWorldPosition(w); standGroup.worldToLocal(w);
+    standGroup.add(box.mesh); box.mesh.position.copy(w); box.mesh.rotation.set(0,0,0);
+    const rz=LOADER_STOP+2.9, fz=LOADER_STOP-3.0;
+    const from=w.clone();
+    await tween(3, p=>box.mesh.position.set(CARGO_X, lerp(from.y,0.88,p), lerp(from.z, rz, p)));
+    await tween(4, p=>{ const h=lerp(0.75,2.75,p); LOADER.set(2.75,h); box.mesh.position.y=h+0.13; });
+    await tween(3, p=>box.mesh.position.z=lerp(rz,fz,p));
+    await tween(2.5, p=>box.mesh.position.z=lerp(fz,2.2,p));
+    box.mesh.visible=false;
+    await tween(3, p=>LOADER.set(2.75,lerp(2.75,0.75,p)));
+  }
+  s.on=true; s.busy=false; say('Three LD3 containers loaded into the forward hold. Press again to close up.'); refreshUI(); }
+async function bagsLeave(){ const s=SVC.bags; s.busy=true; refreshUI(); say('Baggage train departing, closing the cargo door.');
+  const trOut=TRAIN_OUT; const d0 = (()=>{ const tx=TRAIN.cars[0].g.position.x; return 30-tx; })();
+  const tp = drive(trOut, trainApply(trOut), {d0:Math.max(0,d0), accel:0.7});
+  await tween(3, p=>LOADER.set(lerp(2.75,0.95,p),0.75));
+  await tween(4, p=>AC.cargo.set(1-p));
+  const rev=new Path(LOADER_PATH.pts.slice().reverse()).profile({vmax:3.5,alat:0.8,decel:0.7});
+  await Promise.all([tp, drive(rev, placeOnPath(LOADER.g,true), {accel:0.6})]);
+  trainAtStaging(); s.on=false; s.busy=false; say('Cargo door closed. Loader and baggage train back at their parking spots.'); refreshUI(); }
+
+async function clearServices(fast){
+  const jobs=[];
+  if (SVC.slides.on) jobs.push(slidesStow(fast));
+  if (SVC.bridges.on) jobs.push(bridgesRetract());
+  if (SVC.cater.on) jobs.push(caterLeave());
+  if (SVC.bags.on) jobs.push(bagsLeave());
+  await Promise.all(jobs);
+}
+async function pushback(){
+  const s=SVC.tug; s.busy=true; refreshUI();
+  if (SVC.bridges.on||SVC.slides.on||SVC.cater.on||SVC.bags.on){ say('Closing up: retracting the jet bridges and sending ground vehicles away.'); await clearServices(true); s.busy=true; refreshUI(); }
+  say('Tug approaching the nose gear. Beacon on, starting engines.');
+  ac.engines=true;
+  await drive(TUG_IN, placeOnPath(TUG.g,false), {accel:0.8, decel:0.7});
+  // couple the tug to the nose gear
+  AC.group.add(TUG.g); TUG.g.position.set(TUG_DOCK_X,0,0); TUG.g.rotation.set(0,Math.PI,0);
+  await wait(1.5);
+  setPhase('pushback'); say('Pushback approved. Tail swinging east onto taxiway A.');
+  await drive(ROUTE.push, groundApply(true), {accel:0.25, decel:0.35});
+  ac.v=0; await wait(1.2);
+  standGroup.attach(TUG.g);
+  setPhase('pushedBack'); say('Tug disconnected. Ready to taxi — press Take off.');
+  drive(TUG_OUT, placeOnPath(TUG.g,true), {accel:0.8}).then(()=>{ tugAtStaging(); });
+  s.on=false; s.busy=false; refreshUI();
+}
+
+/* =========================================================
+   Flight sequences
+   ========================================================= */
+const PHASE_TXT = {
+  lineup:'Lined up · Runway 09', takeoff:'Takeoff roll', climb:'Climbing out', airborne:'Circuit · 1,300 ft', join:'Joining downwind',
+  approach:'Approach · Runway 09', final:'Final · ILS 09', rollout:'Rollout', taxiIn:'Taxiing to stand 21', parked:'On stand 21 · Gate 21',
+  pushback:'Pushback', pushedBack:'Taxiway A · Ready to taxi', taxiOut:'Taxiing to Runway 09', toGate:'Taxiing to stand 21'
+};
+function setPhase(p){ ac.phase=p; refreshUI(); }
+
+function startTakeoff(){
+  ac.d=0; ac.v=Math.max(0,ac.v); ac.alpha=0; setPhase('takeoff'); say('Thrust set, TOGA. 80 knots… V1… rotate.');
+}
+async function takeoffFromGround(){
+  seqBusy=true; refreshUI();
+  if (ac.phase==='parked'){ await pushback(); seqBusy=true; }
+  if (ac.phase==='pushedBack'){
+    await waitUntil(()=> TUG.g.parent===standGroup && (TUG.g.position.x>-55 || TUG.g.position.z>15));
+    setPhase('taxiOut'); say('Taxi via A and A1 to holding point Runway 09. Stop bar off, line up.');
+    await drive(ROUTE.taxiOut, groundApply(false), {accel:0.6, decel:0.7});
+    setPhase('lineup'); await wait(2);
+  }
+  seqBusy=false; startTakeoff();
+}
+async function taxiToGate(){
+  seqBusy=true; setPhase('toGate'); say('Exit via A2, taxi on A to stand 21. Follow the lead-in line.');
+  await drive(ROUTE.toGate, groundApply(false), {accel:0.6, decel:0.6});
+  arriveAtStand(); seqBusy=false; refreshUI();
+}
+function arriveAtStand(){ ac.v=0; ac.phase='parked'; ac.engines=false; AC.group.position.set(STAND.x,0,STAND.z); ac.heading=-Math.PI/2; ac.pitch=0; ac.roll=0; applyAttitude(0);
+  say('On stand 21. Engines off, beacon off. Ground handling available.'); VDGS.draw('A380','OK','#4fe089'); setTimeout(()=>VDGS.draw('STAND','21'), 6000); refreshUI(); }
+
+function requestLanding(){
+  ac.landReq=true; refreshUI();
+  if (ac.phase==='takeoff' || ac.phase==='airborne') say('Cleared to land runway 09. Joining the downwind leg (fast-forwarding to the join point).');
+}
+async function rollout(){
+  setPhase('rollout'); say('Touchdown. Reversers and autobrake, vacating via A3.');
+  await drive(ROUTE.rollout, groundApply(false), {v0:ac.v, accel:0.6, decel:0.6});
+  arriveAtStand();
+}
+
+/* =========================================================
+   UI wiring
+   ========================================================= */
+const B = id => document.getElementById(id);
+function setBtn(id, state, enabled, label){ const b=B(id); b.dataset.state=state; b.disabled=!enabled; if(label) b.querySelector('.lbl').textContent=label; }
+function refreshUI(){
+  const p=ac.phase; const busy=anyBusy();
+  const onGroundReady = (p==='lineup'||p==='parked'||p==='pushedBack');
+  setBtn('b-takeoff', (p==='takeoff')?'on': busy&&seqBusy?'busy': onGroundReady?'avail':'idle', onGroundReady && !busy, p==='parked'?'Push & take off': 'Take off');
+  const canLand = (p==='airborne' || (p==='takeoff' && AC.group.position.y>60)) && !ac.landReq;
+  setBtn('b-land', ac.landReq && (p==='takeoff'||p==='airborne'||p==='approach')?'busy': (p==='approach'||p==='rollout')?'on': canLand?'avail':'idle', canLand);
+  setBtn('b-gate', (p==='toGate'||p==='taxiIn')?'busy':'idle', p==='lineup' && !busy, 'Taxi to gate');
+  if (p==='lineup' && !busy) B('b-gate').dataset.state='avail';
+  const atGate = p==='parked';
+  const sv=(k,id,onLbl,offLbl)=>{ const s=SVC[k]; const blockedBySlides = k!=='slides' && SVC.slides.on;
+    setBtn(id, s.busy?'busy': s.on?'on': atGate?'avail':'idle', atGate && !s.busy && !blockedBySlides && !seqBusy && !SVC.tug.busy && !(k==='slides' && anyBusy()), s.on?onLbl:offLbl); };
+  sv('bridges','b-bridge','Retract bridges','Jet bridges');
+  sv('slides','b-slides','Stow slides','Escape slides');
+  sv('cater','b-cater','Send catering away','Catering');
+  sv('bags','b-bags','Close cargo','Baggage');
+  setBtn('b-tug', SVC.tug.busy||p==='pushback'?'busy': 'idle', atGate && !busy, 'Pushback tug');
+  if (atGate && !busy) B('b-tug').dataset.state='avail';
+  const ph=$('#phase'); ph.textContent = PHASE_TXT[p] || p; ph.classList.toggle('busy', busy || !['lineup','parked','pushedBack'].includes(p));
+}
+B('b-takeoff').onclick=()=>{ if (ac.phase==='lineup' && !anyBusy()) startTakeoff(); else takeoffFromGround(); };
+B('b-land').onclick=requestLanding;
+B('b-gate').onclick=taxiToGate;
+B('b-bridge').onclick=()=> SVC.bridges.on? bridgesRetract() : bridgesDock();
+B('b-slides').onclick=()=> SVC.slides.on? slidesStow(false) : slidesDeploy();
+B('b-cater').onclick=()=> SVC.cater.on? caterLeave() : caterArrive();
+B('b-bags').onclick=()=> SVC.bags.on? bagsLeave() : bagsLoad();
+B('b-tug').onclick=()=>{ pushback(); };
+for (const r of [1,2,4]) B('r-'+r).onclick=()=>{ rate=r; [1,2,4].forEach(k=>B('r-'+k).setAttribute('aria-pressed', String(k===r))); };
+B('b-hide').onclick=()=>{ const h=document.body.classList.toggle('clean'); B('b-hide').setAttribute('aria-pressed',String(h)); B('b-hide').textContent=h?'Show panels':'Hide panels'; };
+B('b-key').onclick=()=>{ const k=B('key'); k.hidden=!k.hidden; B('b-key').setAttribute('aria-pressed', String(!k.hidden)); };
+
+/* ---------- cameras ---------- */
+let view='chase'; const lastPlane=new THREE.Vector3().copy(AC.group.position);
+const camAnim={t:1, from:new THREE.Vector3(), to:new THREE.Vector3(), tf:new THREE.Vector3(), tt:new THREE.Vector3(), off:new THREE.Vector3(), rel:false};
+function planeFocus(out){ return out.copy(AC.group.position).add(V3(0,7,0)); }
+function setView(v){
+  view=v; ['chase','gate','runway','tower'].forEach(k=>B('v-'+k).setAttribute('aria-pressed', String(k===v)));
+  const f=planeFocus(new THREE.Vector3());
+  let pos, tgt=f.clone();
+  if (v==='chase'){ const h=ac.heading; pos=f.clone().add(V3(-Math.cos(h)*95 - Math.sin(h)*55, 32, Math.sin(h)*95 - Math.cos(h)*55)); }
+  if (v==='gate'){ pos=standGroup.localToWorld(SV(-28,74,44)); tgt=standGroup.localToWorld(SV(16,0,4)); }
+  if (v==='runway'){ pos=V3(-1180,5,-82); }
+  if (v==='tower'){ pos=V3(-470,60,462); }
+  camAnim.from.copy(camera.position); camAnim.to.copy(pos); camAnim.tf.copy(controls.target); camAnim.tt.copy(tgt); camAnim.t=0;
+  camAnim.rel = (v==='chase'); camAnim.off.copy(pos).sub(f);
+  camAnim.fromOff = camera.position.clone().sub(f); camAnim.tfOff = controls.target.clone().sub(f);
+}
+['chase','gate','runway','tower'].forEach(k=>B('v-'+k).onclick=()=>setView(k));
+// opening shot: rear-left quarter, threshold markings and approach lights behind
+camera.position.set(-1400-88, 30, -62); controls.target.copy(planeFocus(new THREE.Vector3())); controls.update();
+
+/* =========================================================
+   Main loop
+   ========================================================= */
+const clock=new THREE.Clock(); let realT=0, hudT=0;
+const tmpV=new THREE.Vector3();
+function onResize(){ const w=innerWidth, h=innerHeight; renderer.setSize(w,h); if(composer){ composer.setSize(w,h); } camera.aspect=w/h; camera.updateProjectionMatrix(); LU.uScale.value = h*DPR/(2*Math.tan(camera.fov*D2R/2)); }
+addEventListener('resize', onResize); onResize();
+
+function update(rdt){
+  realT += rdt;
+  // fast-forward for long, uneventful legs
+  ff=1;
+  if (ac.landReq && (ac.phase==='airborne' || (ac.phase==='takeoff' && AC.group.position.y>350))) ff=6;
+  if (ac.phase==='approach' && AC.group.position.x < -4600) ff=3;
+  if (['taxiOut','toGate'].includes(ac.phase)) ff=2;
+  if (ac.phase==='rollout' && AC.group.position.z>40) ff=3;
+  const total=Math.min(rdt,0.1)*rate*ff; const nSub=Math.max(1,Math.ceil(total/0.04));
+  for (let i=0;i<nSub;i++) simStep(total/nSub);
+  visuals(rdt);
+}
+function simStep(dt){
+  // tasks
+  const list=tasks.slice();
+  for (const t of list){ if (t.u(dt)){ tasks.splice(tasks.indexOf(t),1); t.res(); } }
+
+  // aircraft flight phases
+  const p=ac.phase;
+  if (p==='takeoff'){
+    const y=AC.group.position.y; ac.onGround = y<0.4;
+    ac.v=Math.min(ac.v + (ac.onGround?3.0:1.0)*dt, 88);
+    const alpha = ac.onGround ? (ac.v>66 ? Math.min(8.5*D2R, ac.alpha+3*D2R*dt) : 0) : lerp(ac.alpha, 4.5*D2R, Math.min(1,dt*0.6));
+    ac.alpha=alpha;
+    flightStep(ROUTE.takeoff, dt, alpha, false);
+    if (y>12 && ac.gear>0.99) gearTo(false);
+    if (y>60 && !ac._climbMsg){ ac._climbMsg=true; say('Positive climb, gear up. Climbing to 1,300 ft for the circuit.'); refreshUI(); }
+    if (ac.d>=ROUTE.takeoff.len){ ac._climbMsg=false; ac.d=0; ac.phase='airborne'; refreshUI(); if(!ac.landReq) say('Established in the circuit. Press Land when you want to come back.'); }
+  } else if (p==='airborne'){
+    ac.v=lerp(ac.v, 92, Math.min(1,dt*0.2));
+    const prev=ac.d; flightStep(ROUTE.loop, dt, 3.2*D2R, true);
+    const J=ROUTE.loopJoin; const crossed = (prev<=J && ac.d>=J) || (prev>ac.d && (prev<=J || ac.d>=J));
+    if (ac.landReq && crossed){ ac.phase='approach'; ac.d=0; gearTo(true); say('Downwind, gear down, flaps 3. Turning base for the ILS 09.'); refreshUI(); }
+  } else if (p==='approach'){
+    const x=AC.group.position.x, y=AC.group.position.y;
+    ac.v=lerp(ac.v, y>30? 74 : 70, Math.min(1,dt*0.3));
+    const onG = y<0.15 && x>-1000;
+    const alpha = onG ? Math.max(0, ac.alpha-2.2*D2R*dt) : lerp(ac.alpha, 5.5*D2R, Math.min(1,dt*0.5)); ac.alpha=alpha;
+    if (onG) ac.v=Math.max(30, ac.v-2.6*dt);
+    flightStep(ROUTE.approach, dt, alpha, false);
+    if (x>-5200 && !ac._fin){ ac._fin=true; say('Established on final, 3° glide path. Watch the PAPI: two white, two red.'); }
+    if (y<15 && x<-1100 && !ac._flare){ ac._flare=true; say('Minimums… 50, 40, 30, 20, 10 — flare.'); }
+    if (ac.d>=ROUTE.approach.len-0.5){ ac._fin=ac._flare=false; ac.landReq=false; rollout(); }
+  }
+}
+function visuals(rdt){
+  const p=ac.phase;
+
+  // engines
+  const fanT = !ac.engines ? 0 : p==='takeoff' ? 1 : (p==='airborne'||p==='approach') ? 0.7 : p==='rollout' ? 0.55 : 0.28;
+  ac.fan=lerp(ac.fan, fanT, Math.min(1,rdt*0.6));
+  for (const f of AC.fans) f.rotation.x -= ac.fan*rdt*40;
+
+  // exterior lighting logic
+  const L=AC.lights, I=AC.L;
+  const onRwyOrAir = ['lineup','takeoff','airborne','approach','rollout'].includes(p);
+  const tS=(realT%1.3); const strobe = (tS<0.05 || (tS>0.15 && tS<0.2)) ? 1 : 0;
+  L.set(I.strL, onRwyOrAir? strobe*1.6 : 0); L.set(I.strR, onRwyOrAir? strobe*1.6 : 0); L.set(I.strT, onRwyOrAir? ((tS+0.6)%1.3<0.05?1.4:0) : 0);
+  const beaconOn = ac.engines || p==='pushback';
+  const bt=realT%1.0; L.set(I.bcnT, beaconOn? (bt<0.12?1.4:0.05) : 0); L.set(I.bcnB, beaconOn? (((bt+0.5)%1)<0.12?1.4:0.05) : 0);
+  const landing = (p==='takeoff' && AC.group.position.y<450) || p==='approach' || (p==='rollout' && Math.abs(AC.group.position.z)<35) || (p==='lineup' && ac.engines);
+  const taxiL = landing || ['taxiOut','toGate','rollout'].includes(p) || (p==='pushedBack');
+  L.set(I.llL, landing?1:0); L.set(I.llR, landing?1:0); L.set(I.taxi, taxiL?1:0);
+  AC.land.forEach(s=>s.intensity = landing? 3.2 : 0); AC.taxi.intensity = taxiL? 2.2 : 0;
+  AC.beamMat.uniforms.uA.value = lerp(AC.beamMat.uniforms.uA.value, landing?0.07:0, Math.min(1,rdt*3));
+  const dim = (p==='takeoff' && AC.group.position.y<300) || p==='approach' || p==='rollout' || p==='lineup';
+  AC.winMat.color.setScalar(lerp(AC.winMat.color.r, dim?1.15:1.7, Math.min(1,rdt*1.5)));
+
+  // airfield dynamics: sequenced flashers (2 Hz), PAPI, stop bars, wig-wags, obstruction
+  const ft=(realT%0.5)/0.5; const nF=FLASH.length;
+  FLASH.forEach((id,k)=>{ const ph=k/nF; const dd=ft-ph; DL.set(id, (dd>=0 && dd<1/nF*1.4)? 1.6 : 0); });
+  for (const pp of PAPI){ const dx=pp.x-camera.position.x; const hz=Math.hypot(dx, camera.position.z-pp.z); const ang=Math.atan2(camera.position.y-0.9, Math.max(1,hz))/D2R; DL.setHex(pp.i, (dx>0 && ang>pp.a) || (dx<=0) ? C.papiW : C.papiR, 1.4); }
+  STOPBARS.forEach(sb=>{ const near = ['taxiOut','toGate','rollout'].includes(p) && Math.abs(AC.group.position.x-sb.x)<160 && Math.abs(AC.group.position.z)<170; sb.ids.forEach(i=>DL.set(i, near?0:1)); });
+  const ww=(realT%1)<0.5; WIGWAG.forEach(w=>{ DL.set(w[0], ww?1:0); DL.set(w[1], ww?0:1); DL.set(w[2], ww?1:0); DL.set(w[3], ww?0:1); });
+  towerTop.set(TOWER_RED, (realT%1.5)<0.5?1:0.1);
+  for (const b of beacons){ const q=(realT+b.ph)%0.8; b.L.set(b.i, q<0.2?1.4:0.08); }
+
+  // VDGS during stand approach
+  if (['rollout','toGate'].includes(p) && Math.abs(AC.group.position.x-STAND.x)<6 && AC.group.position.z>215){ const rem=Math.max(0, STAND.z-AC.group.position.z); VDGS.draw('A380', rem>1? rem.toFixed(0)+'m' : 'STOP', rem>1?'#ffb21a':'#ff4a3a', clamp(rem/85,0,1)); }
+
+  // camera
+  if (camAnim.t<1){ camAnim.t=Math.min(1,camAnim.t+rdt/1.4); const q=easeInOut(camAnim.t);
+    if (view==='runway' || view==='tower'){ planeFocus(tmpV); camAnim.tt.copy(tmpV); }
+    if (camAnim.rel){ planeFocus(tmpV); camera.position.copy(tmpV).add(camAnim.fromOff.clone().lerp(camAnim.off,q)); controls.target.copy(tmpV).add(camAnim.tfOff.clone().multiplyScalar(1-q)); }
+    else { camera.position.lerpVectors(camAnim.from,camAnim.to,q); controls.target.lerpVectors(camAnim.tf,camAnim.tt,q); }
+  } else {
+    if (view==='chase'){ tmpV.copy(AC.group.position).sub(lastPlane); camera.position.add(tmpV); controls.target.add(tmpV); }
+    else if (view==='runway' || view==='tower'){ planeFocus(tmpV); controls.target.lerp(tmpV, Math.min(1,rdt*4)); }
+  }
+  lastPlane.copy(AC.group.position);
+  if (camera.position.y<1.5) camera.position.y=1.5;
+  controls.update();
+
+  // HUD @10Hz
+  hudT+=rdt; if (hudT>0.1){ hudT=0;
+    $('#gs').textContent = Math.round(Math.abs(ac.v)*1.94384);
+    $('#alt').textContent = Math.round(Math.max(0,AC.group.position.y)*3.28084).toLocaleString('en-US');
+    let hd=Math.round(((90 - ac.heading/D2R)%360+360)%360); if(hd===0) hd=360; $('#hdg').textContent=String(hd).padStart(3,'0');
+    if (ac.phase==='takeoff' || ac.phase==='airborne') refreshUI();
+    const ffEl=$('#phase'); if (ff*rate>1) ffEl.textContent=(PHASE_TXT[ac.phase]||ac.phase)+'  ▶▶ ×'+(ff*rate);
+    else ffEl.textContent=PHASE_TXT[ac.phase]||ac.phase;
+  }
+}
+
+function frame(){
+  const rdt=Math.min(clock.getDelta(), 0.1);
+  update(rdt);
+  if (composer) composer.render(); else renderer.render(scene,camera);
+  requestAnimationFrame(frame);
+}
+refreshUI();
+loadingEl.remove();
+requestAnimationFrame(frame);
+window.__a380 = {ac, AC, SVC, TUG, tasks, standGroup, setView, ROUTE, camera, controls, setRate(r){rate=r;}, get view(){return view}, set view(v){view=v}};
+})();
+</script>
+
+</body>
+</html>
