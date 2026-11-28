@@ -148,7 +148,7 @@ body.clean .hud, body.clean .dock, body.clean .key{display:none}
     <div><dt>HDG</dt><dd><span id="hdg">090</span><small>°</small></dd></div>
   </dl>
   <p class="msg" id="msg">Cleared for takeoff, runway 09. Press Take off, or taxi to stand 21 for ground handling.</p>
-  <p class="credit">Aircraft model: <a href="https://sketchfab.com/3d-models/qantas-a380-a502bd0e1d044b06b63597d00309bb56" target="_blank" rel="noopener">“Qantas A380”</a> by <a href="https://sketchfab.com/zairiqzairiqpixarcarsbfdi" target="_blank" rel="noopener">zairiq-zairiq-123-pixar-cars-bfdi</a>, <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Scaled, re-lit, with window glow added.</p>
+  <p class="credit">Aircraft model: <a href="https://sketchfab.com/3d-models/qantas-a380-a502bd0e1d044b06b63597d00309bb56" target="_blank" rel="noopener">“Qantas A380”</a> by <a href="https://sketchfab.com/zairiqzairiqpixarcarsbfdi" target="_blank" rel="noopener">zairiq-zairiq-123-pixar-cars-bfdi</a>, <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Scaled, re-lit, with window lights added.</p>
 </header>
 
 <aside class="ui card views" aria-label="Camera and simulation rate">
@@ -317,10 +317,11 @@ function canvasTex(w,h,draw){ const c=document.createElement('canvas'); c.width=
 const LU = { uScale:{value:1}, uFogD:{value:FOG_D} };
 const lightVS = `
   attribute vec3 aColor; attribute float aSize;
-  uniform float uScale, uMin, uMax, uFog, uFogD;
+  uniform float uScale, uMin, uMax, uFog, uFogD, uBias;
   varying vec3 vColor; varying float vFog;
   void main(){
     vec4 mv = modelViewMatrix * vec4(position,1.0);
+    mv.xyz += normalize(-mv.xyz) * uBias;   // pull fixture lights slightly toward the viewer so their own mounting surface doesn't clip the glow
     gl_Position = projectionMatrix * mv;
     float d = max(-mv.z, 0.1);
     float s = aSize * uScale / d;
@@ -340,7 +341,7 @@ const lightFS = `
   }`;
 function lightMaterial(min,max,fog){
   return new THREE.ShaderMaterial({
-    uniforms:{uScale:LU.uScale, uFogD:LU.uFogD, uMin:{value:min}, uMax:{value:max}, uFog:{value:fog?1:0}},
+    uniforms:{uScale:LU.uScale, uFogD:LU.uFogD, uMin:{value:min}, uMax:{value:max}, uFog:{value:fog?1:0}, uBias:{value:0}},
     vertexShader:lightVS, fragmentShader:lightFS, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending
   });
 }
@@ -767,13 +768,11 @@ function surf(s, y, side){            // point + outward normal on the real fuse
 function loadModel(){
   return new Promise((res,rej)=>{
     if (!THREE.GLTFLoader) return rej(new Error('GLTFLoader missing'));
-    let glow=null, gl=null; const done=()=>{ if (glow && gl) res({gltf:gl, glow}); };
-    new THREE.TextureLoader().load('model/textures/window_glow.png', t=>{ t.flipY=false; glow=t; done(); }, undefined, rej);
-    new THREE.GLTFLoader().load('model/a380.gltf.json', g=>{ gl=g; done(); }, undefined, rej);
+    new THREE.GLTFLoader().load('model/a380.gltf.json', g=>res({gltf:g}), undefined, rej);
   });
 }
 
-function buildA380({gltf, glow}){
+function buildA380({gltf}){
   const g=new THREE.Group(); AC.group=g; scene.add(g);
   const wrap=new THREE.Group(); wrap.rotation.y=Math.PI/2; wrap.scale.setScalar(MODEL_SCALE); wrap.position.x=-MODEL_SCALE*MODEL_ZMAIN; g.add(wrap);
   wrap.add(gltf.scene);
@@ -784,7 +783,7 @@ function buildA380({gltf, glow}){
   if (mat.map){ mat.map.encoding=THREE.LinearEncoding; mat.map.anisotropy=8; mat.map.needsUpdate=true; }
   const gearMat=mat.clone();
   mat.roughness=0.5; mat.metalness=0.05;
-  mat.emissive=new THREE.Color(1,1,1); mat.emissiveMap=glow; mat.emissiveIntensity=1.6; mat.needsUpdate=true;
+  mat.needsUpdate=true;
   AC.body=body; AC.bodyMat=mat;
 
   /* --- landing gear: split the single gear mesh into nose / port / starboard so it can retract --- */
@@ -811,6 +810,20 @@ function buildA380({gltf, glow}){
   }
   AC.fans=[];
 
+  /* --- cabin windows: one uniform glowing pane over every painted window
+         (stations measured from the model's texture, mirrored to both sides) --- */
+  const WIN = {"main": {"y": 6.067, "s": [7.698, 8.328, 8.992, 9.585, 10.249, 10.877, 11.472, 12.066, 12.729, 13.393, 13.987, 14.685, 17.728, 18.428, 19.057, 19.65, 20.279, 20.908, 21.537, 22.13, 22.776, 23.423, 24.034, 24.68, 25.352, 25.954, 26.591, 27.193, 27.831, 28.468, 29.106, 29.708, 30.338, 33.517, 34.111, 34.739, 35.402, 36.068, 36.661, 37.29, 37.884, 38.513, 39.141, 39.771, 40.365, 41.099, 41.693, 42.322, 45.427, 46.129, 46.723, 47.352, 47.946, 48.61, 49.204, 49.903, 50.496]}, "upper": {"y": 8.918, "s": [13.393, 13.987, 14.65, 15.245, 15.874, 16.502, 17.131, 17.795, 18.424, 19.017, 19.682, 22.772, 23.42, 24.067, 24.714, 25.316, 25.989, 26.591, 27.229, 27.831, 28.469, 29.106, 29.709, 30.303, 30.966, 31.666, 32.259, 32.888, 33.517, 34.111, 34.739, 35.365, 36.068, 36.696, 37.29, 37.919, 38.548, 41.693, 42.287, 42.95, 43.578, 44.208, 44.802, 45.427, 46.129, 46.723, 47.352, 50.496, 51.125, 51.755, 52.384]}};
+  const winTex = canvasTex(64,96,(x,w,h)=>{ x.clearRect(0,0,w,h); const gr=x.createRadialGradient(w/2,h/2,4,w/2,h/2,w/2);
+    gr.addColorStop(0,'rgba(255,240,215,1)'); gr.addColorStop(.75,'rgba(255,214,150,1)'); gr.addColorStop(1,'rgba(255,200,130,0)');
+    x.fillStyle=gr; x.beginPath(); x.ellipse(w/2,h/2,w/2-3,h/2-3,0,0,Math.PI*2); x.fill(); });
+  const winMat = new THREE.MeshBasicMaterial({map:winTex, transparent:true, depthWrite:false}); winMat.color.setScalar(1.7);
+  const panes=[];
+  for (const sd of [-1,1]){ for (const st of WIN.main.s) panes.push(surf(st, WIN.main.y, sd)); for (const st of WIN.upper.s) panes.push(surf(st, WIN.upper.y, sd)); }
+  const wim=new THREE.InstancedMesh(new THREE.PlaneGeometry(0.29,0.42), winMat, panes.length); const dmy=new THREE.Object3D(); const wc=new THREE.Color();
+  panes.forEach((w,i)=>{ dmy.position.copy(w.pos).addScaledVector(w.n,0.03); dmy.lookAt(dmy.position.clone().add(w.n)); dmy.updateMatrix(); wim.setMatrixAt(i,dmy.matrix);
+    const k=0.85+Math.random()*0.15; wc.setRGB(k,k*0.97,k*0.93); wim.setColorAt(i,wc); });
+  wim.renderOrder=4; g.add(wim); AC.winMat=winMat;
+
   /* --- doors: stations measured from the gaps in the painted window rows --- */
   const DOORS = [
     {id:'M1',s:7.0,deck:'M',yaw:0}, {id:'M2',s:16.2,deck:'M',yaw:0}, {id:'M3',s:31.9,deck:'M',yaw:40}, {id:'M4',s:43.9,deck:'M',yaw:-15}, {id:'M5',s:52.0,deck:'M',yaw:5},
@@ -836,25 +849,37 @@ function buildA380({gltf, glow}){
   }
 
   /* --- exterior lights (positions taken from the model) --- */
+  // raycast helper: first hit on the airframe along a ray, in aircraft coordinates (null if none)
+  const hit=(o,d)=>{ _ray.set(o.clone(), d.clone().normalize()); _ray.far=60; const h=_ray.intersectObject(AC.body,false); return h.length? h[0].point.clone().applyMatrix4(_inv) : null; };
+  g.updateMatrixWorld(true); _inv.copy(g.matrixWorld).invert();
+  const top = hit(V3(9,30,0),V3(0,-1,0)) || V3(9,10.85,0);
+  const bot = hit(V3(-4,-5,0),V3(0,1,0)) || V3(-4,1.75,0);
+  const llPt = sd => (hit(V3(30,4.4,sd*6.2),V3(-1,0,0)) || V3(13.5,4.4,sd*6.2)).add(V3(0.25,0,0));
+  const stab = sd => (hit(V3(-31,30,sd*6),V3(0,-1,0)) || V3(-31,9.3,sd*6)).add(V3(0,0.25,0));
+  const LL=[llPt(-1),llPt(1)], ST=[stab(-1),stab(1)];
   const L=new Lights({min:2.2,max:60});
   AC.L={
-    navL:L.add(-11.4,7.1,-39.75,0xff2020,1.2), navR:L.add(-11.4,7.1,39.75,0x20ff60,1.2), tail:L.add(-38.15,9.4,0,0xffffff,0.9),
-    strL:L.add(-16.8,7.1,-39.7,0xffffff,2.2), strR:L.add(-16.8,7.1,39.7,0xffffff,2.2), strT:L.add(-38.2,9.1,0,0xffffff,1.8),
-    bcnT:L.add(8,10.95,0,0xff1a10,1.3), bcnB:L.add(-4,1.6,0,0xff1a10,1.3),
-    llL:L.add(10.3,4.0,-5.0,0xfff6e6,1.3), llR:L.add(10.3,4.0,5.0,0xfff6e6,1.3), taxi:L.add(30.8,3.0,0,0xfff6e6,1.0),
-    logoL:L.add(-30,10.6,-6.5,0xfff2dc,0.5), logoR:L.add(-30,10.6,6.5,0xfff2dc,0.5),
+    // wingtip: leading edge of the tip at x≈-11.9, y≈7.6, z≈±39.1 (measured from the mesh); strobes at the tip trailing edge
+    navL:L.add(-11.6,7.6,-39.25,0xff2020,1.1), navR:L.add(-11.6,7.6,39.25,0x20ff60,1.1),
+    strL:L.add(-16.25,7.65,-39.7,0xffffff,2.0), strR:L.add(-16.25,7.65,39.7,0xffffff,2.0),
+    // tail cone ends at x≈-35.9, y 7.95–8.6
+    tail:L.add(-35.98,8.45,0,0xffffff,0.8), strT:L.add(-35.98,8.05,0,0xffffff,1.6),
+    bcnT:L.add(top.x,top.y+0.18,0,0xff1a10,1.2), bcnB:L.add(bot.x,bot.y-0.18,0,0xff1a10,1.2),
+    llL:L.add(LL[0].x,LL[0].y,LL[0].z,0xfff6e6,1.2), llR:L.add(LL[1].x,LL[1].y,LL[1].z,0xfff6e6,1.2), taxi:L.add(30.6,2.75,0,0xfff6e6,0.9),
+    logoL:L.add(ST[0].x,ST[0].y,ST[0].z,0xfff2dc,0.45), logoR:L.add(ST[1].x,ST[1].y,ST[1].z,0xfff2dc,0.45),
   };
-  L.build(g); AC.lights=L;
+  AC.lightPts={top,bot,LL,ST};
+  L.build(g); AC.lights=L; L.points.material.uniforms.uBias.value=0.6;
   const mkSpot=(c,i,dist,ang,pen,p,t)=>{ const s=new THREE.SpotLight(c,i,dist,ang,pen,1); s.position.copy(p); s.target.position.copy(t); g.add(s,s.target); return s; };
-  AC.land=[mkSpot(0xfff3e0,0,900,0.2,0.5,V3(10.3,4.0,-5.0),V3(220,-14,-8)), mkSpot(0xfff3e0,0,900,0.2,0.5,V3(10.3,4.0,5.0),V3(220,-14,8))];
-  AC.taxi=mkSpot(0xfff3e0,0,180,0.42,0.6,V3(30.8,2.9,0),V3(90,-4,0));
-  AC.logo=[mkSpot(0xfff0dc,1.4,30,0.7,0.5,V3(-30,10.6,-6.5),V3(-31,18,-0.3)), mkSpot(0xfff0dc,1.4,30,0.7,0.5,V3(-30,10.6,6.5),V3(-31,18,0.3))];
+  AC.land=LL.map((p,i)=>mkSpot(0xfff3e0,0,900,0.2,0.5,p,V3(220,-14,p.z*1.6)));
+  AC.taxi=mkSpot(0xfff3e0,0,180,0.42,0.6,V3(30.6,2.7,0),V3(90,-4,0));
+  AC.logo=ST.map(p=>mkSpot(0xfff0dc,0.9,30,0.6,0.6,p,V3(p.x-1,p.y+8,-p.z*0.05)));
   const beamGeo=new THREE.ConeGeometry(16,170,24,1,true); beamGeo.translate(0,-85,0); beamGeo.rotateZ(Math.PI/2);
   const beamMat=new THREE.ShaderMaterial({transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide, uniforms:{uA:{value:0}},
     vertexShader:`varying float vT; void main(){ vT = clamp(position.x/170.0,0.0,1.0); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
     fragmentShader:`uniform float uA; varying float vT; void main(){ float a = uA*(1.0-vT)*(1.0-vT)*smoothstep(0.0,0.04,vT); gl_FragColor=vec4(vec3(1.0,0.95,0.85)*a,1.0);} `});
   AC.beamMat=beamMat;
-  for (const sd of [-1,1]){ const b=new THREE.Mesh(beamGeo,beamMat); b.position.set(10.5,4.0,sd*5.0); b.rotation.z=-4.5*D2R; b.renderOrder=6; g.add(b); }
+  for (const p of LL){ const b=new THREE.Mesh(beamGeo,beamMat); b.position.copy(p); b.rotation.z=-4.5*D2R; b.renderOrder=6; g.add(b); }
 }
 const CARGO_S=13.0;
 let MODEL;
@@ -1339,7 +1364,7 @@ function visuals(rdt){
   AC.land.forEach(s=>s.intensity = landing? 3.2 : 0); AC.taxi.intensity = taxiL? 2.2 : 0;
   AC.beamMat.uniforms.uA.value = lerp(AC.beamMat.uniforms.uA.value, landing?0.07:0, Math.min(1,rdt*3));
   const dim = (p==='takeoff' && AC.group.position.y<300) || p==='approach' || p==='rollout' || p==='lineup';
-  AC.bodyMat.emissiveIntensity = lerp(AC.bodyMat.emissiveIntensity, dim?0.9:1.6, Math.min(1,rdt*1.5));
+  AC.winMat.color.setScalar(lerp(AC.winMat.color.r, dim?1.1:1.7, Math.min(1,rdt*1.5)));
 
   // airfield dynamics: sequenced flashers (2 Hz), PAPI, stop bars, wig-wags, obstruction
   const ft=(realT%0.5)/0.5; const nF=FLASH.length;

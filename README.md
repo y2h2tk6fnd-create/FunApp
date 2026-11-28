@@ -28,4 +28,4 @@ Changes made to the model:
 - scaled ×1.385 to real A380 dimensions (72.7 m long, 79.8 m span)
 - binary buffer embedded into `model/a380.gltf.json`
 - landing gear split into nose, port and starboard groups so it can retract
-- cabin-window glow map (`model/textures/window_glow.png`) generated from the painted windows in the original texture
+- glowing cabin-window panes placed over the painted windows (positions measured from the texture), with the cockpit left dark
