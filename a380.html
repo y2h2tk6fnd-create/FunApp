@@ -2,210 +2,203 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600&display=swap">
 <style>
-/* Layout: full-bleed night airfield (WebGL) with an overhead-panel style control dock at the bottom,
-   flight readout top-left and view/sim-rate selectors top-right. Single dark look by design. */
+/* Layout: full-bleed graded night scene; frosted graphite panels — flight readout top-left,
+   camera/rate segmented controls top-right, one control bar docked at the bottom.
+   Deliberately single-look (dark graphite), Cybertruck-style monochrome. */
 :root{
-  --night:#05070d;
-  --panel:rgba(9,13,22,.82);
-  --panel-solid:#0c111c;
-  --line:rgba(140,162,206,.18);
-  --fg:#e7ecf6;
-  --muted:#8995ad;
-  --amber:#ffb340;      /* annunciator amber / sodium */
-  --green:#4fe089;      /* ON legend */
-  --blue:#71a6ff;       /* AVAIL legend */
-  --red:#ff5b55;
-  --display:"Barlow Condensed","Arial Narrow",Arial,sans-serif;
-  --body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
-  --mono:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+  --bg:#0a0b0c;
+  --glass:rgba(24,25,27,.62);
+  --glass-hi:rgba(255,255,255,.055);
+  --hair:rgba(255,255,255,.075);
+  --fg:#e9eaeb;
+  --fg-2:#a9adb2;
+  --fg-3:#6c7076;
+  --on-bg:#e9eaeb;
+  --on-fg:#0c0d0e;
+  --font:"Inter Tight","Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --r:18px;
   color-scheme:dark;
 }
 html,body{height:100%}
-body{background:var(--night);color:var(--fg);font-family:var(--body);overflow:hidden;-webkit-font-smoothing:antialiased}
-#scene{position:fixed;inset:0;background:var(--night)}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);overflow:hidden;-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1,"cv11" 1}
+#scene{position:fixed;inset:0;background:var(--bg)}
 #scene canvas{display:block;width:100%;height:100%;touch-action:none}
 .ui{position:fixed;z-index:2}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.glass{background:var(--glass);border:1px solid var(--hair);border-radius:var(--r);backdrop-filter:blur(22px) saturate(.6);-webkit-backdrop-filter:blur(22px) saturate(.6);box-shadow:0 10px 40px rgba(0,0,0,.35)}
+button{font:inherit;color:inherit}
 
 /* ---------- Flight readout ---------- */
-.hud{top:calc(env(safe-area-inset-top,0px) + 14px);left:max(16px,env(safe-area-inset-left,0px));padding:12px 14px 12px;width:min(330px,calc(100vw - 32px));display:grid;gap:8px}
-.brand{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-.brand h1{margin:0;font-family:var(--display);font-weight:700;font-size:1.55rem;letter-spacing:.02em;line-height:1;text-wrap:balance}
-.brand h1 em{font-style:normal;color:var(--amber)}
-.brand .reg{font-family:var(--mono);font-size:.68rem;color:var(--muted);letter-spacing:.08em}
-.phase{font-family:var(--display);font-size:1.05rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--green);display:flex;align-items:center;gap:8px}
-.phase::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 10px currentColor}
-.phase.busy{color:var(--amber)}
-.readout{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0}
-.readout div{background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-width:0}
-.readout dt{font-family:var(--display);font-size:.7rem;letter-spacing:.14em;color:var(--muted)}
-.readout dd{margin:0;font-family:var(--mono);font-size:1.05rem;font-variant-numeric:tabular-nums;color:#c9ffd9}
-.readout dd small{font-size:.62rem;color:var(--muted);margin-left:2px}
-.msg{margin:0;font-size:.82rem;line-height:1.35;color:#c3ccdd;min-height:1.1em}
-.ff{font-family:var(--mono);font-size:.7rem;color:var(--amber)}
-.credit{margin:0;font-size:.66rem;line-height:1.35;color:var(--muted)}
-.credit a{color:#aeb9cf}
+.hud{top:calc(env(safe-area-inset-top,0px) + 16px);left:max(16px,env(safe-area-inset-left,0px));padding:16px 18px 14px;width:min(300px,calc(100vw - 32px));display:grid;gap:10px}
+.hud-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.hud h1{margin:0;font-size:.78rem;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--fg-2)}
+.hud .rwy{font-size:.72rem;letter-spacing:.12em;color:var(--fg-3);text-transform:uppercase}
+.phase{font-size:.95rem;font-weight:500;color:var(--fg);display:flex;align-items:center;gap:8px;letter-spacing:.01em}
+.phase::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--fg);flex:none}
+.phase.busy::before{animation:pulse 1.2s ease-in-out infinite}
+.speed{display:flex;align-items:baseline;gap:6px;line-height:.9}
+.speed .big{font-size:3.4rem;font-weight:300;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.speed .unit{font-size:.8rem;color:var(--fg-3);letter-spacing:.1em;text-transform:uppercase}
+.meta{display:flex;gap:22px;margin:0}
+.meta div{display:flex;align-items:baseline;gap:6px}
+.meta dt{font-size:.66rem;letter-spacing:.14em;color:var(--fg-3);text-transform:uppercase}
+.meta dd{margin:0;font-size:1.05rem;font-weight:400;font-variant-numeric:tabular-nums}
+.meta dd small{font-size:.66rem;color:var(--fg-3);margin-left:2px}
+.msg{margin:0;font-size:.8rem;line-height:1.4;color:var(--fg-2);border-top:1px solid var(--hair);padding-top:10px}
+.credit{margin:0;font-size:.62rem;line-height:1.4;color:var(--fg-3)}
+.credit a{color:var(--fg-2);text-decoration:none;border-bottom:1px solid var(--hair)}
 
-/* ---------- View + sim rate ---------- */
-.views{top:calc(env(safe-area-inset-top,0px) + 14px);right:max(16px,env(safe-area-inset-right,0px));padding:8px;display:grid;gap:6px;justify-items:end}
-.seg{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
-.seg-label{font-family:var(--display);font-size:.68rem;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;padding-right:2px}
-.chip{font:600 .8rem/1 var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--fg);background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:6px;padding:7px 9px;cursor:pointer}
-.chip[aria-pressed="true"]{background:rgba(113,166,255,.16);border-color:rgba(113,166,255,.55);color:#dbe8ff}
-.chip:hover{border-color:rgba(200,215,245,.4)}
+/* ---------- Segmented controls ---------- */
+.views{top:calc(env(safe-area-inset-top,0px) + 16px);right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:8px;justify-items:end}
+.seg{display:flex;gap:2px;padding:3px;border-radius:14px}
+.chip{font-size:.78rem;font-weight:500;letter-spacing:.02em;color:var(--fg-2);background:transparent;border:0;border-radius:11px;padding:8px 13px;cursor:pointer;transition:background .2s,color .2s}
+.chip:hover{color:var(--fg);background:var(--glass-hi)}
+.chip[aria-pressed="true"]{background:var(--on-bg);color:var(--on-fg)}
 
-/* ---------- Overhead-panel dock ---------- */
-.dock{left:0;right:0;bottom:0;padding:10px max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 12px) max(16px,env(safe-area-inset-left,0px));display:flex;justify-content:center;pointer-events:none}
-.dock-inner{pointer-events:auto;display:flex;gap:10px;flex-wrap:wrap;justify-content:center;max-width:1100px;width:100%}
-.bank{padding:9px 10px 10px;display:grid;gap:7px;min-width:0}
-.bank h2{margin:0;font-family:var(--display);font-size:.7rem;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
-.bank h2 span{color:#5d6a83}
-.btns{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(92px,1fr);gap:6px}
-.pb{position:relative;display:grid;gap:4px;text-align:left;padding:8px 9px 8px;border-radius:7px;cursor:pointer;color:var(--fg);
-  background:linear-gradient(180deg,#1a2130,#121824);border:1px solid #2a3346;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 2px 0 #06080d;min-width:0;font:inherit}
-.pb:hover:not(:disabled){border-color:#4a5874}
-.pb:active:not(:disabled){transform:translateY(1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 1px 0 #06080d}
-.pb:focus-visible,.chip:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-.pb .lbl{font-family:var(--display);font-weight:600;font-size:.98rem;letter-spacing:.04em;line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pb .leg{display:flex;gap:4px}
-.pb .leg i{font-style:normal;font-family:var(--mono);font-size:.6rem;font-weight:600;letter-spacing:.08em;padding:2px 4px;border-radius:3px;border:1px solid #2a3346;color:#3b465c;background:#0b0f17}
-.pb[data-state="avail"] .leg .a{color:var(--blue);border-color:rgba(113,166,255,.45);text-shadow:0 0 8px rgba(113,166,255,.7)}
-.pb[data-state="busy"] .leg .b{color:var(--amber);border-color:rgba(255,179,64,.5);text-shadow:0 0 8px rgba(255,179,64,.8);animation:blink 1s steps(2,start) infinite}
-.pb[data-state="on"] .leg .o{color:var(--green);border-color:rgba(79,224,137,.5);text-shadow:0 0 8px rgba(79,224,137,.8)}
-.pb:disabled{cursor:not-allowed;opacity:.5}
-.pb.primary[data-state="avail"]{border-color:rgba(113,166,255,.55)}
-@keyframes blink{to{opacity:.35}}
+/* ---------- Control bar ---------- */
+.dock{left:0;right:0;bottom:0;padding:10px max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 16px) max(16px,env(safe-area-inset-left,0px));display:flex;justify-content:center;pointer-events:none}
+.dock-inner{pointer-events:auto;display:flex;align-items:stretch;gap:6px;padding:8px;border-radius:22px;max-width:100%}
+.group{display:flex;flex-direction:column;gap:6px;min-width:0}
+.glabel{font-size:.62rem;letter-spacing:.16em;text-transform:uppercase;color:var(--fg-3);padding:2px 8px 0}
+.btns{display:flex;gap:4px}
+.sep{width:1px;background:var(--hair);margin:6px 4px}
+.pb{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:92px;min-height:70px;padding:10px 6px;border-radius:14px;border:0;background:transparent;color:var(--fg);cursor:pointer;transition:background .2s,color .2s,opacity .2s}
+.pb svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.pb .lbl{font-size:.74rem;font-weight:500;letter-spacing:.01em;line-height:1.15;text-align:center}
+.pb:hover:not(:disabled){background:var(--glass-hi)}
+.pb:disabled{opacity:.3;cursor:not-allowed}
+.pb[data-state="on"]{background:var(--on-bg);color:var(--on-fg)}
+.pb[data-state="on"]:hover:not(:disabled){background:#ffffff}
+.pb .bar{position:absolute;left:14px;right:14px;bottom:6px;height:2px;border-radius:2px;background:rgba(255,255,255,.12);opacity:0;overflow:hidden}
+.pb .bar::after{content:"";position:absolute;inset:0;width:40%;background:var(--fg);border-radius:2px;transform:translateX(-100%)}
+.pb[data-state="busy"] .bar{opacity:1}
+.pb[data-state="busy"] .bar::after{animation:slide 1.1s ease-in-out infinite}
+.pb[data-state="avail"].primary{background:rgba(255,255,255,.09)}
+.pb:focus-visible,.chip:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+@keyframes slide{to{transform:translateX(260%)}}
+@keyframes pulse{50%{opacity:.25}}
 
 /* ---------- Lights key ---------- */
-.key{top:calc(env(safe-area-inset-top,0px) + 120px);right:max(16px,env(safe-area-inset-right,0px));padding:12px 14px;width:min(300px,calc(100vw - 32px));font-size:.8rem;line-height:1.4;max-height:55vh;overflow:auto}
-.key h3{margin:0 0 6px;font-family:var(--display);font-size:.8rem;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
-.key ul{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:5px}
-.key li{display:grid;grid-template-columns:14px 1fr;gap:8px;align-items:start}
-.dot{width:10px;height:10px;border-radius:50%;margin-top:4px;box-shadow:0 0 8px currentColor;background:currentColor}
-#loading{position:fixed;inset:0;display:grid;place-items:center;z-index:5;font-family:var(--display);letter-spacing:.2em;text-transform:uppercase;color:var(--muted);background:var(--night)}
-#loading.err{color:var(--red);letter-spacing:.05em;text-transform:none;font-family:var(--body);padding:24px;text-align:center}
+.key{top:calc(env(safe-area-inset-top,0px) + 132px);right:max(16px,env(safe-area-inset-right,0px));padding:16px 18px;width:min(310px,calc(100vw - 32px));font-size:.78rem;line-height:1.45;color:var(--fg-2);max-height:55vh;overflow:auto}
+.key h3{margin:0 0 8px;font-size:.64rem;font-weight:500;letter-spacing:.16em;text-transform:uppercase;color:var(--fg-3)}
+.key ul{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px}
+.key li{display:grid;grid-template-columns:12px 1fr;gap:10px;align-items:start}
+.dot{width:7px;height:7px;border-radius:50%;margin-top:6px;background:currentColor;box-shadow:0 0 8px currentColor}
+#loading{position:fixed;inset:0;display:grid;place-items:center;z-index:5;font-size:.72rem;letter-spacing:.24em;text-transform:uppercase;color:var(--fg-3);background:var(--bg)}
+#loading.err{letter-spacing:.02em;text-transform:none;font-size:.9rem;color:var(--fg);padding:24px;text-align:center}
+body.clean .hud, body.clean .dock, body.clean .key{display:none}
 
 @media (max-width:760px){
-  .views{left:max(16px,env(safe-area-inset-left,0px));justify-items:stretch}
-  .seg{justify-content:flex-start}
-  .seg-label{width:2.6em}
-  .hud{top:calc(env(safe-area-inset-top,0px) + 106px);padding:9px 11px;gap:6px;width:min(270px,calc(100vw - 32px))}
-  .pb .lbl{white-space:normal}
-  .pb .leg{min-height:15px}
-  .pb .leg i{display:none}
-  .pb[data-state="avail"] .leg .a,.pb[data-state="busy"] .leg .b,.pb[data-state="on"] .leg .o{display:inline-block}
-  .brand h1{font-size:1.2rem}
-  .brand .reg{display:none}
-  .readout dd{font-size:.88rem}
-  .msg{font-size:.74rem}
-  .views{padding:6px}
-  .chip{padding:6px 7px;font-size:.72rem}
-  .dock-inner{gap:6px}
-  .bank{width:100%;padding:7px 8px 8px}
-  .btns{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-columns:auto}
-  .bank.ground .btns{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .pb{padding:6px 7px}
-  .pb .lbl{font-size:.86rem}
-  .pb .leg i{font-size:.52rem;padding:1px 3px}
-  .key{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 250px)}
+  .views{left:max(16px,env(safe-area-inset-left,0px));justify-items:stretch;grid-template-columns:1fr 1fr;gap:6px}
+  .views .seg:first-child{grid-column:1/-1}
+  .seg{justify-content:space-between}
+  .chip{flex:1;padding:8px 6px;font-size:.74rem}
+  .hud{top:calc(env(safe-area-inset-top,0px) + 112px);padding:12px 14px;gap:7px;width:min(250px,calc(100vw - 32px))}
+  .speed .big{font-size:2.4rem}
+  .hud .rwy{display:none}
+  .msg{font-size:.72rem;padding-top:7px}
+  .credit{font-size:.56rem}
+  .dock-inner{flex-direction:column;width:100%;border-radius:20px;padding:6px}
+  .sep{width:auto;height:1px;margin:0 8px}
+  .btns{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+  .group.flight .btns{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .pb{width:auto;min-height:58px;padding:8px 2px;gap:5px}
+  .pb svg{width:20px;height:20px}
+  .pb .lbl{font-size:.64rem}
+  .glabel{display:none}
+  .key{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 190px)}
 }
-body.clean .hud, body.clean .dock, body.clean .key{display:none}
 @media (max-height:540px) and (min-width:560px){
-  .hud{gap:4px;padding:8px 10px;width:min(240px,40vw)}
-  .brand .reg,.msg{display:none}
-  .credit{font-size:.58rem}
-  .dock-inner{flex-wrap:nowrap;max-width:none}
-  .bank{width:auto;flex:1 1 auto;padding:6px 7px 7px}
-  .bank.flight{flex:0 1 auto}
-  .btns{grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:minmax(0,1fr)}
-  .bank.ground .btns{grid-template-columns:none}
-  .pb .leg{display:none}
-  .pb{padding:7px 7px}
-  .key{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 80px)}
+  .hud{gap:6px;padding:10px 12px;width:min(230px,38vw)}
+  .speed .big{font-size:2rem}
+  .msg,.credit{display:none}
+  .pb{min-height:52px;width:76px;padding:6px 4px}
+  .glabel{display:none}
+  .key{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 90px)}
 }
-@media (prefers-reduced-motion:reduce){.pb[data-state="busy"] .leg .b{animation:none}}
+@media (prefers-reduced-motion:reduce){.pb[data-state="busy"] .bar::after,.phase.busy::before{animation:none}.pb[data-state="busy"] .bar::after{transform:none;width:100%}}
 </style>
 
 <div id="scene" role="img" aria-label="3D night scene of an Airbus A380 at an airport"></div>
-<div id="loading">Lighting up the airfield…</div>
+<div id="loading">Loading</div>
 
-<header class="ui card hud" aria-live="polite">
-  <div class="brand"><h1>A380 Night Ops <em>RWY 09</em></h1><span class="reg">A380-842</span></div>
+<header class="ui glass hud" aria-live="polite">
+  <div class="hud-top"><h1>A380 Night Ops</h1><span class="rwy">RWY 09 · A380-842</span></div>
   <div class="phase" id="phase">Lined up · Runway 09</div>
-  <dl class="readout">
-    <div><dt>GS</dt><dd><span id="gs">0</span><small>KT</small></dd></div>
-    <div><dt>ALT</dt><dd><span id="alt">0</span><small>FT</small></dd></div>
-    <div><dt>HDG</dt><dd><span id="hdg">090</span><small>°</small></dd></div>
+  <div class="speed"><span class="big" id="gs">0</span><span class="unit">kt GS</span></div>
+  <dl class="meta">
+    <div><dt>Alt</dt><dd><span id="alt">0</span><small>ft</small></dd></div>
+    <div><dt>Hdg</dt><dd><span id="hdg">090</span><small>°</small></dd></div>
   </dl>
   <p class="msg" id="msg">Cleared for takeoff, runway 09. Press Take off, or taxi to stand 21 for ground handling.</p>
   <p class="credit">Aircraft model: <a href="https://sketchfab.com/3d-models/qantas-a380-a502bd0e1d044b06b63597d00309bb56" target="_blank" rel="noopener">“Qantas A380”</a> by <a href="https://sketchfab.com/zairiqzairiqpixarcarsbfdi" target="_blank" rel="noopener">zairiq-zairiq-123-pixar-cars-bfdi</a>, <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Scaled, re-lit, with window lights added.</p>
 </header>
 
-<aside class="ui card views" aria-label="Camera and simulation rate">
-  <div class="seg" role="group" aria-label="Camera">
-    <span class="seg-label">View</span>
+<aside class="ui views" aria-label="Camera and simulation rate">
+  <div class="seg glass" role="group" aria-label="Camera">
     <button class="chip" id="v-chase" aria-pressed="true">Chase</button>
     <button class="chip" id="v-gate" aria-pressed="false">Gate</button>
     <button class="chip" id="v-runway" aria-pressed="false">Runway</button>
     <button class="chip" id="v-tower" aria-pressed="false">Tower</button>
   </div>
-  <div class="seg" role="group" aria-label="Simulation rate">
-    <span class="seg-label">Rate</span>
+  <div class="seg glass" role="group" aria-label="Simulation rate">
     <button class="chip" id="r-1" aria-pressed="true">1×</button>
     <button class="chip" id="r-2" aria-pressed="false">2×</button>
     <button class="chip" id="r-4" aria-pressed="false">4×</button>
+  </div>
+  <div class="seg glass" role="group" aria-label="Display">
     <button class="chip" id="b-key" aria-pressed="false" aria-controls="key">Lights key</button>
     <button class="chip" id="b-hide" aria-pressed="false">Hide panels</button>
   </div>
 </aside>
 
-<section class="ui card key" id="key" hidden>
+<section class="ui glass key" id="key" hidden>
   <h3>Runway 09 lighting</h3>
   <ul>
-    <li><span class="dot" style="color:#35ff7a"></span><span>Threshold and wing bars, green</span></li>
-    <li><span class="dot" style="color:#fff1d6"></span><span>Edge lights every 60 m, white, turning yellow for the last 600 m</span></li>
-    <li><span class="dot" style="color:#ff4a3a"></span><span>Centreline every 15 m: white, then red/white alternating from 900 m to go, red for the last 300 m</span></li>
-    <li><span class="dot" style="color:#fff1d6"></span><span>Touchdown zone barrettes for the first 900 m</span></li>
-    <li><span class="dot" style="color:#ff2a1a"></span><span>Runway end lights, red</span></li>
+    <li><span class="dot" style="color:#7fe0a2"></span><span>Threshold and wing bars, green</span></li>
+    <li><span class="dot" style="color:#f1ece2"></span><span>Edge lights every 60 m, white, turning yellow for the last 600 m</span></li>
+    <li><span class="dot" style="color:#e88a80"></span><span>Centreline every 15 m: white, then red/white alternating from 900 m to go, red for the last 300 m</span></li>
+    <li><span class="dot" style="color:#f1ece2"></span><span>Touchdown zone barrettes for the first 900 m</span></li>
+    <li><span class="dot" style="color:#e2766a"></span><span>Runway end lights, red</span></li>
     <li><span class="dot" style="color:#ffffff"></span><span>900 m approach lights with sequenced flashers running toward the threshold</span></li>
-    <li><span class="dot" style="color:#ff6a5a"></span><span>PAPI, left side: two white and two red means on the 3° glide path</span></li>
+    <li><span class="dot" style="color:#e88a80"></span><span>PAPI, left side: two white and two red means on the 3° glide path</span></li>
   </ul>
   <h3>Taxiways</h3>
   <ul>
-    <li><span class="dot" style="color:#3a6bff"></span><span>Edge lights, blue</span></li>
-    <li><span class="dot" style="color:#35ff7a"></span><span>Centreline, green; green/yellow lead-on inside the runway area</span></li>
-    <li><span class="dot" style="color:#ff2a1a"></span><span>Stop bars at holding points, with flashing yellow guard lights</span></li>
+    <li><span class="dot" style="color:#8aa6e8"></span><span>Edge lights, blue</span></li>
+    <li><span class="dot" style="color:#7fe0a2"></span><span>Centreline, green; green/yellow lead-on inside the runway area</span></li>
+    <li><span class="dot" style="color:#e2766a"></span><span>Stop bars at holding points, with flashing yellow guard lights</span></li>
   </ul>
   <h3>A380 exterior</h3>
   <ul>
-    <li><span class="dot" style="color:#ff3030"></span><span>Port wingtip red, starboard green, tail white</span></li>
+    <li><span class="dot" style="color:#e2766a"></span><span>Port wingtip red, starboard green, tail white</span></li>
     <li><span class="dot" style="color:#ffffff"></span><span>Double-flash white strobes on the wingtips and tail cone</span></li>
-    <li><span class="dot" style="color:#ff2a1a"></span><span>Red anti-collision beacons above and below the fuselage</span></li>
+    <li><span class="dot" style="color:#e2766a"></span><span>Red anti-collision beacons above and below the fuselage</span></li>
   </ul>
 </section>
 
 <nav class="ui dock" aria-label="Aircraft controls">
-  <div class="dock-inner">
-    <section class="card bank flight">
-      <h2>Flight <span>FCU</span></h2>
+  <div class="dock-inner glass">
+    <div class="group flight" role="group" aria-label="Flight">
+      <span class="glabel">Flight</span>
       <div class="btns">
-        <button class="pb primary" id="b-takeoff"><span class="lbl">Take off</span><span class="leg"><i class="a">AVAIL</i><i class="b">SEQ</i><i class="o">ON</i></span></button>
-        <button class="pb" id="b-land"><span class="lbl">Land</span><span class="leg"><i class="a">AVAIL</i><i class="b">SEQ</i><i class="o">ON</i></span></button>
-        <button class="pb" id="b-gate"><span class="lbl">Taxi to gate</span><span class="leg"><i class="a">AVAIL</i><i class="b">SEQ</i><i class="o">ON</i></span></button>
+        <button class="pb primary" id="b-takeoff"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18"/><path d="M5 16 18.5 8.5"/><path d="M13 7.5h6v6"/></svg><span class="lbl">Take off</span><i class="bar"></i></button>
+        <button class="pb" id="b-land"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18"/><path d="M5 7.5l13.5 7.5"/><path d="M13 16h6v-6"/></svg><span class="lbl">Land</span><i class="bar"></i></button>
+        <button class="pb" id="b-gate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9.5l8-5 8 5V20"/><path d="M9.5 20v-6h5v6"/></svg><span class="lbl">Taxi to gate</span><i class="bar"></i></button>
       </div>
-    </section>
-    <section class="card bank ground">
-      <h2>Ground handling <span>Stand 21</span></h2>
+    </div>
+    <div class="sep" aria-hidden="true"></div>
+    <div class="group ground" role="group" aria-label="Ground handling, stand 21">
+      <span class="glabel">Ground · Stand 21</span>
       <div class="btns">
-        <button class="pb" id="b-bridge"><span class="lbl">Jet bridges</span><span class="leg"><i class="a">AVAIL</i><i class="b">MOVE</i><i class="o">DOCKED</i></span></button>
-        <button class="pb" id="b-slides"><span class="lbl">Escape slides</span><span class="leg"><i class="a">ARMED</i><i class="b">INFL</i><i class="o">OUT</i></span></button>
-        <button class="pb" id="b-cater"><span class="lbl">Catering</span><span class="leg"><i class="a">AVAIL</i><i class="b">MOVE</i><i class="o">ON</i></span></button>
-        <button class="pb" id="b-bags"><span class="lbl">Baggage</span><span class="leg"><i class="a">AVAIL</i><i class="b">LOAD</i><i class="o">DONE</i></span></button>
-        <button class="pb" id="b-tug"><span class="lbl">Pushback tug</span><span class="leg"><i class="a">AVAIL</i><i class="b">PUSH</i><i class="o">ON</i></span></button>
+        <button class="pb" id="b-bridge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 9.5h13l4.5 3v4h-17.5z"/><path d="M7 16.5v3.5"/><path d="M15 16.5v3.5"/></svg><span class="lbl">Jet bridges</span><i class="bar"></i></button>
+        <button class="pb" id="b-slides"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5V7c0 6.5 6 12 15 12.5"/><path d="M9.5 4.5v2c0 4.5 4 8.5 10.5 9"/></svg><span class="lbl">Escape slides</span><i class="bar"></i></button>
+        <button class="pb" id="b-cater"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h10v6H5z"/><path d="M6.5 10.5 13.5 15M13.5 10.5 6.5 15"/><path d="M3 15h13.5l3 2.5V19H3z"/></svg><span class="lbl">Catering</span><i class="bar"></i></button>
+        <button class="pb" id="b-bags"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11.5" rx="2"/><path d="M9.5 8V5h5v3"/><path d="M9 12v4M15 12v4"/></svg><span class="lbl">Baggage</span><i class="bar"></i></button>
+        <button class="pb" id="b-tug"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 11.5h12v5h-12z"/><path d="M14.5 13.5H21"/><path d="M5 11.5V8.5h4v3"/><circle cx="6" cy="18.5" r="1.5"/><circle cx="12" cy="18.5" r="1.5"/></svg><span class="lbl">Pushback tug</span><i class="bar"></i></button>
       </div>
-    </section>
+    </div>
   </div>
 </nav>
 
@@ -272,6 +265,21 @@ if (THREE.EffectComposer && THREE.RenderPass && THREE.UnrealBloomPass){
   composer.addPass(new THREE.RenderPass(scene, camera));
   bloom = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.9, 0.55, 0.9);
   composer.addPass(bloom);
+  // pseudo-monochrome grade: graphite greys, bright light sources keep part of their hue
+  const grade = new THREE.ShaderPass({
+    uniforms:{ tDiffuse:{value:null} },
+    vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
+    fragmentShader:`uniform sampler2D tDiffuse; varying vec2 vUv;
+      void main(){ vec4 c = texture2D(tDiffuse, vUv);
+        float l = dot(c.rgb, vec3(0.2126,0.7152,0.0722));
+        float mx = max(c.r, max(c.g, c.b));
+        float keep = mix(0.1, 0.62, smoothstep(0.45, 1.0, mx));
+        vec3 grey = vec3(l) * vec3(0.975, 0.99, 1.02);
+        vec3 col = mix(grey, c.rgb, keep);
+        col = col*0.97 + vec3(0.010,0.011,0.012);
+        gl_FragColor = vec4(col, c.a); }`
+  });
+  composer.addPass(grade);
 }
 
 /* =========================================================
@@ -805,15 +813,16 @@ function buildA380({gltf}){
   /* --- cabin windows: one uniform glowing pane over every painted window
          (stations measured from the model's texture, mirrored to both sides) --- */
   const WIN = {"main": {"y": 6.067, "s": [7.698, 8.328, 8.992, 9.585, 10.249, 10.877, 11.472, 12.066, 12.729, 13.393, 13.987, 14.685, 17.728, 18.428, 19.057, 19.65, 20.279, 20.908, 21.537, 22.13, 22.776, 23.423, 24.034, 24.68, 25.352, 25.954, 26.591, 27.193, 27.831, 28.468, 29.106, 29.708, 30.338, 33.517, 34.111, 34.739, 35.402, 36.068, 36.661, 37.29, 37.884, 38.513, 39.141, 39.771, 40.365, 41.099, 41.693, 42.322, 45.427, 46.129, 46.723, 47.352, 47.946, 48.61, 49.204, 49.903, 50.496]}, "upper": {"y": 8.918, "s": [13.393, 13.987, 14.65, 15.245, 15.874, 16.502, 17.131, 17.795, 18.424, 19.017, 19.682, 22.772, 23.42, 24.067, 24.714, 25.316, 25.989, 26.591, 27.229, 27.831, 28.469, 29.106, 29.709, 30.303, 30.966, 31.666, 32.259, 32.888, 33.517, 34.111, 34.739, 35.365, 36.068, 36.696, 37.29, 37.919, 38.548, 41.693, 42.287, 42.95, 43.578, 44.208, 44.802, 45.427, 46.129, 46.723, 47.352, 50.496, 51.125, 51.755, 52.384]}};
-  const winTex = canvasTex(64,96,(x,w,h)=>{ x.clearRect(0,0,w,h); const gr=x.createRadialGradient(w/2,h/2,4,w/2,h/2,w/2);
-    gr.addColorStop(0,'rgba(255,240,215,1)'); gr.addColorStop(.75,'rgba(255,214,150,1)'); gr.addColorStop(1,'rgba(255,200,130,0)');
-    x.fillStyle=gr; x.beginPath(); x.ellipse(w/2,h/2,w/2-3,h/2-3,0,0,Math.PI*2); x.fill(); });
-  const winMat = new THREE.MeshBasicMaterial({map:winTex, transparent:true, depthWrite:false}); winMat.color.setScalar(1.7);
+  // A380 cabin window: an upright oval (~0.32 x 0.46 m), evenly lit
+  const winTex = canvasTex(128,184,(x,w,h)=>{ x.clearRect(0,0,w,h); x.fillStyle='#ffdcaa';
+    x.beginPath(); x.ellipse(w/2,h/2,w/2-4,h/2-4,0,0,Math.PI*2); x.fill(); });
+  winTex.generateMipmaps=true; winTex.minFilter=THREE.LinearMipmapLinearFilter;
+  const winMat = new THREE.MeshBasicMaterial({map:winTex, transparent:true, depthWrite:false, alphaTest:0.02}); winMat.color.setScalar(1.25);
   const panes=[];
   for (const sd of [-1,1]){ for (const st of WIN.main.s) panes.push(surf(st, WIN.main.y, sd)); for (const st of WIN.upper.s) panes.push(surf(st, WIN.upper.y, sd)); }
-  const wim=new THREE.InstancedMesh(new THREE.PlaneGeometry(0.29,0.42), winMat, panes.length); const dmy=new THREE.Object3D(); const wc=new THREE.Color();
+  const wim=new THREE.InstancedMesh(new THREE.PlaneGeometry(0.33,0.48), winMat, panes.length); const dmy=new THREE.Object3D();
   panes.forEach((w,i)=>{ dmy.position.copy(w.pos).addScaledVector(w.n,0.03); dmy.lookAt(dmy.position.clone().add(w.n)); dmy.updateMatrix(); wim.setMatrixAt(i,dmy.matrix);
-    const k=0.85+Math.random()*0.15; wc.setRGB(k,k*0.97,k*0.93); wim.setColorAt(i,wc); });
+  });
   wim.renderOrder=4; g.add(wim); AC.winMat=winMat;
 
   /* --- doors: stations measured from the gaps in the painted window rows --- */
@@ -1259,7 +1268,7 @@ B('b-cater').onclick=()=> SVC.cater.on? caterLeave() : caterArrive();
 B('b-bags').onclick=()=> SVC.bags.on? bagsLeave() : bagsLoad();
 B('b-tug').onclick=()=>{ pushback(); };
 for (const r of [1,2,4]) B('r-'+r).onclick=()=>{ rate=r; [1,2,4].forEach(k=>B('r-'+k).setAttribute('aria-pressed', String(k===r))); };
-B('b-hide').onclick=()=>{ const h=document.body.classList.toggle('clean'); B('b-hide').setAttribute('aria-pressed',String(h)); B('b-hide').textContent=h?'Show panels':'Hide panels'; };
+B('b-hide').onclick=()=>{ const h=document.body.classList.toggle('clean'); B('b-hide').setAttribute('aria-pressed',String(h)); B('b-hide').textContent=h?'Show panels':'Hide panels'; document.querySelector('.views').style.opacity=h?'.55':''; };
 B('b-key').onclick=()=>{ const k=B('key'); k.hidden=!k.hidden; B('b-key').setAttribute('aria-pressed', String(!k.hidden)); };
 
 /* ---------- cameras ---------- */
@@ -1356,7 +1365,7 @@ function visuals(rdt){
   AC.land.forEach(s=>s.intensity = landing? 3.2 : 0); AC.taxi.intensity = taxiL? 2.2 : 0;
   AC.beamMat.uniforms.uA.value = lerp(AC.beamMat.uniforms.uA.value, landing?0.07:0, Math.min(1,rdt*3));
   const dim = (p==='takeoff' && AC.group.position.y<300) || p==='approach' || p==='rollout' || p==='lineup';
-  AC.winMat.color.setScalar(lerp(AC.winMat.color.r, dim?1.1:1.7, Math.min(1,rdt*1.5)));
+  AC.winMat.color.setScalar(lerp(AC.winMat.color.r, dim?0.85:1.25, Math.min(1,rdt*1.5)));
 
   // airfield dynamics: sequenced flashers (2 Hz), PAPI, stop bars, wig-wags, obstruction
   const ft=(realT%0.5)/0.5; const nF=FLASH.length;
