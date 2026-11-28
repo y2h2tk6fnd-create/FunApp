@@ -2,7 +2,7 @@
 
 A browser-based 3D night scene: an Airbus A380 on runway 09, built with Three.js (r128) loaded from a CDN. There's no build step.
 
-Serve the folder with any static web server and open `index.html` (opening the file directly from disk won't work, because the browser blocks loading the model that way). GitHub Pages works with any static host (for example GitHub Pages). `a380.html` is the same page without the outer document tags, used for publishing as a Claude artifact.
+Serve the folder with any static web server and open `index.html` (opening the file directly from disk won't work, because the browser blocks loading the model that way). GitHub Pages works too. `a380.html` is the same page without the outer document tags, used for publishing as a Claude artifact.
 
 ## Controls
 - **Flight:** Take off · Land (joins the circuit, flies the 3° ILS, lands and taxis to stand 21) · Taxi to gate
