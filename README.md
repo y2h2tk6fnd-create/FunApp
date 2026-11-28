@@ -1,8 +1,8 @@
 # A380 Night Ops
 
-A browser-based 3D night scene: a procedurally modelled Airbus A380 on runway 09, built with Three.js (r128) loaded from a CDN. There's no build step.
+A browser-based 3D night scene: an Airbus A380 on runway 09, built with Three.js (r128) loaded from a CDN. There's no build step.
 
-Open `index.html` in a browser, or serve the folder with any static host (for example GitHub Pages). `a380.html` is the same page without the outer document tags, used for publishing as a Claude artifact.
+Serve the folder with any static web server and open `index.html` (opening the file directly from disk won't work, because the browser blocks loading the model that way). GitHub Pages works with any static host (for example GitHub Pages). `a380.html` is the same page without the outer document tags, used for publishing as a Claude artifact.
 
 ## Controls
 - **Flight:** Take off · Land (joins the circuit, flies the 3° ILS, lands and taxis to stand 21) · Taxi to gate
@@ -20,3 +20,12 @@ ICAO-style threshold stripes, designators, touchdown zone and aiming point marki
 - blue/green taxiway lights, stop bars and wig-wag guard lights
 
 The A380 shows navigation lights, double-flash strobes, beacons, logo lights, landing and taxi lights, and glowing cabin windows.
+
+## Aircraft model and credit
+This work is based on ["Qantas A380"](https://sketchfab.com/3d-models/qantas-a380-a502bd0e1d044b06b63597d00309bb56) by [zairiq-zairiq-123-pixar-cars-bfdi](https://sketchfab.com/zairiqzairiqpixarcarsbfdi), licensed under [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). See `model/license.txt`.
+
+Changes made to the model:
+- scaled ×1.385 to real A380 dimensions (72.7 m long, 79.8 m span)
+- binary buffer embedded into `model/a380.gltf.json`
+- landing gear split into nose, port and starboard groups so it can retract
+- cabin-window glow map (`model/textures/window_glow.png`) generated from the painted windows in the original texture
