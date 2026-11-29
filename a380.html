@@ -802,9 +802,31 @@ function surf(s, y, side){            // point + outward normal on the real fuse
 /* charcoal livery, computed per texel from the original 2048 px texture so it stays sharp:
    neutral paint -> graphite, coloured paint keeps its hue, painted seams -> thin light lines */
 function charcoalize(m){
-  m.onBeforeCompile = sh=>{ sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
-    vec4 texelColor = texture2D( map, vUv );
+  m.onBeforeCompile = sh=>{ sh.fragmentShader = 'vec4 bsplineW(float v){ vec4 n=vec4(1.0,2.0,3.0,4.0)-v; vec4 q=n*n*n; float x=q.x, y=q.y-4.0*q.x, z=q.z-4.0*q.y+6.0*q.x; return vec4(x,y,z,6.0-x-y-z)/6.0; }\n' + sh.fragmentShader;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
     const vec3 LW = vec3(0.2126,0.7152,0.0722);
+    // magnified: smooth B-spline bicubic sample (no faceted bilinear edges), then an antialiased
+    // edge on high-contrast paint (lettering) along the smooth bicubic contour
+    vec4 texelColor = texture2D( map, vUv );
+    float tpp = length(vec2(length(dFdx(vUv)), length(dFdy(vUv)))) * 2048.0;   // texels per screen pixel
+    float mag = 1.0 - smoothstep(0.7, 1.3, tpp);
+    if (mag > 0.0){
+      vec2 ts = vec2(2048.0); vec2 st = vUv*ts - 0.5; vec2 f = fract(st); st -= f;
+      vec4 xc = bsplineW(f.x), yc = bsplineW(f.y);
+      vec4 c = st.xxyy + vec2(-0.5, 1.5).xyxy;
+      vec4 sm = vec4(xc.xz + xc.yw, yc.xz + yc.yw);
+      vec4 o = (c + vec4(xc.yw, yc.yw)/sm) / ts.xxyy;
+      vec4 t0 = texture2D(map, o.xz), t1 = texture2D(map, o.yz), t2 = texture2D(map, o.xw), t3 = texture2D(map, o.yw);
+      float sx = sm.x/(sm.x+sm.y), sy = sm.z/(sm.z+sm.w);
+      vec4 bc = mix(mix(t3, t2, sx), mix(t1, t0, sx), sy);
+      float lb = dot(bc.rgb, LW);
+      float g = fwidth(lb) / max(tpp, 1e-4);                  // contrast per texel: strong only at lettering edges
+      float w = max(fwidth(lb)*0.6, 0.003);
+      float target = mix(0.13, 0.97, smoothstep(0.55-w, 0.55+w, lb));
+      float k = smoothstep(0.10, 0.22, g) * (1.0 - smoothstep(0.3, 0.6, max(bc.r,max(bc.g,bc.b)) - min(bc.r,min(bc.g,bc.b))));
+      bc.rgb = clamp(bc.rgb * mix(1.0, target/max(lb,1e-3), k), 0.0, 1.0);
+      texelColor = mix(texelColor, bc, mag);
+    }
     float L0 = dot(texelColor.rgb, LW);
     float mxc = max(texelColor.r, max(texelColor.g, texelColor.b)), mnc = min(texelColor.r, min(texelColor.g, texelColor.b));
     float sat = mxc > 1e-4 ? (mxc-mnc)/mxc : 0.0;
@@ -817,7 +839,7 @@ function charcoalize(m){
     diffuseColor *= vec4(base, 1.0);
   `); };
   m.extensions = Object.assign({}, m.extensions, {derivatives:true});
-  m.customProgramCacheKey = ()=>'charcoal-livery-6';
+  m.customProgramCacheKey = ()=>'charcoal-livery-8';
   m.needsUpdate = true;
 }
 function loadModel(){
@@ -1651,6 +1673,6 @@ scene.traverse(o=>{ if (!o.isMesh) return; const ms=Array.isArray(o.material)?o.
 refreshUI();
 loadingEl.remove();
 requestAnimationFrame(frame);
-window.__a380 = {charcoalize, setGear, ac, AC, SVC, TUG, tasks, standGroup, setView, ROUTE, camera, controls, setRate(r){rate=r;}, get view(){return view}, set view(v){view=v}};
+window.__a380 = {get composer(){return composer}, set composer(v){composer=v}, charcoalize, setGear, ac, AC, SVC, TUG, tasks, standGroup, setView, ROUTE, camera, controls, setRate(r){rate=r;}, get view(){return view}, set view(v){view=v}};
 })();
 </script>

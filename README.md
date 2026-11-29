@@ -30,6 +30,7 @@ Changes made to the model:
 - landing gear split into nose, port and starboard groups so it can retract
 - livery graded to matte charcoal by a straight per-texel colour mapping in a shader on the original texture (`model/textures/a380_livery.png`) so it stays sharp; the livery's red keeps its hue
 - engine fans, aft flap-track fairings and gear bay doors cut out and animated
+- fuselage-side UVs smoothed (polynomial fit, <1.5 px change) to remove texture kinks across irregular triangles; bicubic magnification with antialiased lettering edges in close-ups
 - the model's own ailerons, spoilers, flaps, elevators and rudder cut out and hinged on their measured hinge lines
 - passenger and cargo doors rebuilt as curved shells sampled from the fuselage surface
 - glowing cabin-window panes placed over the painted windows (positions measured from the texture), with the cockpit left dark
