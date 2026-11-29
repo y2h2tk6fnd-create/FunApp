@@ -1577,8 +1577,9 @@ function visuals(rdt){
   const bt=realT%1.0, bk=beaconOn? (bt<0.12?1.4:0.05) : 0; L.set(I.bcnT, bk); L.set(I.bcnT2, bk); L.set(I.bcnB, bk);
   const landing = (p==='takeoff' && AC.group.position.y<450) || p==='approach' || (p==='rollout' && Math.abs(AC.group.position.z)<35) || (p==='lineup' && ac.engines);
   const taxiL = landing || ['taxiOut','toGate','rollout'].includes(p) || (p==='pushedBack');
-  L.set(I.llL, landing?1:0); L.set(I.llR, landing?1:0); L.set(I.taxi, taxiL?1:0);
-  AC.land.forEach(s=>s.intensity = landing? 3.2 : 0); AC.taxi.intensity = taxiL? 2.2 : 0;
+  const ngl = taxiL ? smooth(clamp((ac.gear-0.85)/0.15,0,1)) : 0;   // taxi light lives on the nose-gear leg: off once it starts folding
+  L.set(I.llL, landing?1:0); L.set(I.llR, landing?1:0); L.set(I.taxi, ngl);
+  AC.land.forEach(s=>s.intensity = landing? 3.2 : 0); AC.taxi.intensity = 2.2*ngl;
   AC.beamMat.uniforms.uA.value = lerp(AC.beamMat.uniforms.uA.value, landing?0.07:0, Math.min(1,rdt*3));
   const dim = (p==='takeoff' && AC.group.position.y<300) || p==='approach' || p==='rollout' || p==='lineup';
   AC.winMat.color.setScalar(lerp(AC.winMat.color.r, dim?0.72:1.0, Math.min(1,rdt*1.5)));
