@@ -593,11 +593,12 @@ class QB {
       this.quadPts([a[0]+nx,a[1]+nz],[b[0]+nx,b[1]+nz],[b[0]-nx,b[1]-nz],[a[0]-nx,a[1]-nz],y);
     }
   }
-  mesh(mat, order){ const g=new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.v,3)); g.setIndex(this.i);
+  mesh(mat, order){ const V=this.v, I=this.i; for (let t=0;t<I.length;t+=3){ const a=I[t]*3,b=I[t+1]*3,c=I[t+2]*3; const ny=(V[c]-V[a])*(V[b+2]-V[a+2])-(V[c+2]-V[a+2])*(V[b]-V[a]); if (ny<0){ const k=I[t+1]; I[t+1]=I[t+2]; I[t+2]=k; } }   // every marking triangle faces up so lights reach it
+    const g=new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.v,3)); g.setIndex(this.i);
     const nrm=new Float32Array(this.v.length); for(let i=1;i<nrm.length;i+=3) nrm[i]=1; g.setAttribute('normal', new THREE.BufferAttribute(nrm,3));
     const m=new THREE.Mesh(g,mat); m.renderOrder=order; scene.add(m); return m; }
 }
-const MK_W = new THREE.MeshStandardMaterial({color:0xe4e7ec, roughness:.8, emissive:0x2b2e34, side:THREE.DoubleSide, depthWrite:false, depthTest:false});
+const MK_W = new THREE.MeshStandardMaterial({color:0xffffff, roughness:.8, emissive:0x1c1e22, side:THREE.DoubleSide, depthWrite:false, depthTest:false});
 const MK_Y = new THREE.MeshStandardMaterial({color:0xf2bb12, roughness:.8, emissive:0x3a2a02, side:THREE.DoubleSide, depthWrite:false, depthTest:false});
 const white = new QB(), yellow = new QB();
 
@@ -628,7 +629,7 @@ function numberTex(txt){
 }
 function designator(txt, xc, rotY){
   const t=numberTex(txt);
-  const m=new THREE.MeshStandardMaterial({map:t, alphaTest:0.4, color:0xe4e7ec, emissive:0x2b2e34, emissiveMap:t, depthWrite:false, depthTest:false, roughness:.8});
+  const m=new THREE.MeshStandardMaterial({map:t, alphaTest:0.4, color:0xffffff, emissive:0x1c1e22, emissiveMap:t, depthWrite:false, depthTest:false, roughness:.8});
   const g=new THREE.PlaneGeometry(12, 9.8); g.rotateX(-Math.PI/2); g.rotateY(rotY);
   const mesh=new THREE.Mesh(g,m); mesh.position.set(xc,0.06,0); mesh.renderOrder=-30; scene.add(mesh);
 }
@@ -1083,6 +1084,10 @@ function buildA380({gltf}){
   const mkSpot=(c,i,dist,ang,pen,p,t)=>{ const s=new THREE.SpotLight(c,i,dist,ang,pen,1); s.position.copy(p); s.target.position.copy(t); g.add(s,s.target); return s; };
   AC.land=LL.map((p,i)=>mkSpot(0xfff3e0,0,900,0.2,0.5,p,V3(220,-14,p.z*1.6)));
   AC.taxi=mkSpot(0xfff3e0,0,180,0.42,0.6,V3(30.6,2.7,0),V3(90,-4,0));
+  // spill from the landing lights onto the adjacent fuselage, and light bounced off the lit tarmac onto the belly/nose
+  const mkGlow=(p,dist,c)=>{ const l=new THREE.PointLight(c,0,dist,2); l.position.copy(p); g.add(l); return l; };
+  AC.spill=[mkGlow(V3(14.6,4.7,-6.6),11,0xfff0dc), mkGlow(V3(14.6,4.7,6.6),11,0xfff0dc)];
+  AC.bounce=[mkGlow(V3(24,0.35,0),26,0xffe8cc), mkGlow(V3(38,0.35,0),22,0xffe8cc)];
   // beacons that actually light their surroundings: belly one washes the tarmac, crown pair tints the upper fuselage
   const mkPt=(p,dist)=>{ const l=new THREE.PointLight(0xff2412,0,dist,2); l.position.copy(p); g.add(l); return l; };
   AC.bcnLights=[{l:mkPt(V3(bot.x,bot.y-0.35,0),30), k:2.2}, {l:mkPt(V3(13.75,11.35,0),14), k:1.1}];
@@ -1618,7 +1623,8 @@ function visuals(rdt){
   const taxiL = landing || ['taxiOut','toGate','rollout'].includes(p) || (p==='pushedBack');
   const ngl = taxiL ? smooth(clamp((ac.gear-0.85)/0.15,0,1)) : 0;   // taxi light lives on the nose-gear leg: off once it starts folding
   for (const k of ['llL','llR','llL1','llR1','llL2','llR2']) L.set(I[k], landing?1:0); L.set(I.taxi, ngl);
-  AC.land.forEach(s=>s.intensity = landing? 3.2 : 0); AC.taxi.intensity = 2.2*ngl;
+  AC.land.forEach(s=>s.intensity = landing? 3.2 : 0);
+  { const on=landing?1:0, gnd=1-smooth(clamp((AC.group.position.y-4)/41,0,1)); AC.spill.forEach(l=>l.intensity=1.6*on); AC.bounce.forEach((l,i)=>{ l.intensity=(i?0.9:1.3)*on*gnd; }); } AC.taxi.intensity = 2.2*ngl;
   AC.beamMat.uniforms.uA.value = lerp(AC.beamMat.uniforms.uA.value, landing?0.07:0, Math.min(1,rdt*3));
   const dim = (p==='takeoff' && AC.group.position.y<300) || p==='approach' || p==='rollout' || p==='lineup';
   AC.winMat.color.setScalar(lerp(AC.winMat.color.r, dim?0.72:1.0, Math.min(1,rdt*1.5)));
