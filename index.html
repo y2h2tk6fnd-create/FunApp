@@ -817,23 +817,15 @@ function charcoalize(m){
     float mxc = max(texelColor.r, max(texelColor.g, texelColor.b)), mnc = min(texelColor.r, min(texelColor.g, texelColor.b));
     float sat = mxc > 1e-4 ? (mxc-mnc)/mxc : 0.0;
     float wS = clamp((sat-0.18)/0.25, 0.0, 1.0);
-    // fills: neutral paint -> graphite (dark lettering stays darker), coloured paint keeps its hue
-    vec3 neutral = (0.12 + 0.17*smoothstep(0.28, 0.93, L0)) * vec3(0.98,1.0,1.03);
+    // straight proportional grade: neutral paint -> graphite, coloured paint keeps its hue.
+    // No thresholds or traced contours, so every edge keeps the texture's own antialiasing.
+    vec3 neutral = (0.055 + 0.25*L0) * vec3(0.98,1.0,1.03);
     vec3 colour = texelColor.rgb*0.62 + 0.03;
     vec3 base = mix(neutral, colour, wS);
-    // seams: a thin line of constant screen width traced along the 50% contour of the paint
-    // (lettering, door seams, window rims) and along the edge of coloured areas: crisp at any zoom
-    float lL = 1.0 - smoothstep(0.55, 1.5, abs(L0-0.5) / max(fwidth(L0), 1e-4));
-    // only trace strong paint edges (black lettering, seams); soft grey artwork stays as fill
-    float tpp = max(length(vec2(fwidth(vUv.x), fwidth(vUv.y)))*2048.0, 1e-4);
-    float gT = fwidth(L0) / tpp;
-    lL *= smoothstep(0.16, 0.3, gT) * smoothstep(0.0, 0.18, 1.0 - tpp*0.25);
-    float e = lL*(1.0-wS);
-    base = mix(base, vec3(0.80,0.83,0.86), e*0.75);
     diffuseColor *= vec4(base, 1.0);
   `); };
   m.extensions = Object.assign({}, m.extensions, {derivatives:true});
-  m.customProgramCacheKey = ()=>'charcoal-livery-4';
+  m.customProgramCacheKey = ()=>'charcoal-livery-6';
   m.needsUpdate = true;
 }
 function loadModel(){
@@ -1667,7 +1659,7 @@ scene.traverse(o=>{ if (!o.isMesh) return; const ms=Array.isArray(o.material)?o.
 refreshUI();
 loadingEl.remove();
 requestAnimationFrame(frame);
-window.__a380 = {setGear, ac, AC, SVC, TUG, tasks, standGroup, setView, ROUTE, camera, controls, setRate(r){rate=r;}, get view(){return view}, set view(v){view=v}};
+window.__a380 = {charcoalize, setGear, ac, AC, SVC, TUG, tasks, standGroup, setView, ROUTE, camera, controls, setRate(r){rate=r;}, get view(){return view}, set view(v){view=v}};
 })();
 </script>
 
