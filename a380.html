@@ -326,26 +326,38 @@ function canvasTex(w,h,draw){ const c=document.createElement('canvas'); c.width=
    ========================================================= */
 const LU = { uScale:{value:1}, uFogD:{value:FOG_D} };
 const lightVS = `
-  attribute vec3 aColor; attribute float aSize;
+  attribute vec3 aColor; attribute float aSize; attribute vec4 aDir;
   uniform float uScale, uMin, uMax, uFog, uFogD, uBias;
-  varying vec3 vColor; varying float vFog;
+  varying vec3 vColor; varying float vFog; varying float vGlare;
   void main(){
+    vGlare = 0.0;
     vec4 mv = modelViewMatrix * vec4(position,1.0);
     mv.xyz += normalize(-mv.xyz) * uBias;   // pull fixture lights slightly toward the viewer so their own mounting surface doesn't clip the glow
     gl_Position = projectionMatrix * mv;
     float d = max(-mv.z, 0.1);
     float s = aSize * uScale / d;
-    gl_PointSize = clamp(s, uMin, uMax);
-    vColor = aColor * clamp(pow(s/uMin, 0.6), 0.22, 1.0);
+    // aimed lights (aDir.w = beam sharpness): glare grows sharply as the viewer looks down the beam
+    float beam = 1.0;
+    if (aDir.w > 0.0){
+      float f = dot(normalize((modelViewMatrix*vec4(aDir.xyz,0.0)).xyz), normalize(-mv.xyz));
+      float on = pow(max(f,0.0), aDir.w);
+      beam = mix(0.35, 1.0, smoothstep(-0.2, 0.5, f)) + 2.5*on;
+      s *= 1.0 + 11.0*on*on + 2.5*on;
+      vGlare = on;
+    }
+    gl_PointSize = clamp(s, uMin, aDir.w>0.0 ? 420.0 : uMax);
+    vColor = aColor * clamp(pow(s/uMin, 0.6), 0.22, 1.0) * beam;
     vFog = uFog > 0.5 ? 1.0 - exp(-uFogD*uFogD*d*d) : 0.0;
   }`;
 const lightFS = `
-  varying vec3 vColor; varying float vFog;
+  varying vec3 vColor; varying float vFog; varying float vGlare;
   void main(){
     vec2 c = gl_PointCoord - 0.5; float r = length(c)*2.0;
     if (r > 1.0) discard;
-    float core = smoothstep(0.5, 0.0, r);
-    float halo = exp(-r*r*5.0)*0.5;
+    // on-axis glare: small hot core inside a wide soft bloom
+    float cr = mix(0.5, 0.09, vGlare);
+    float core = smoothstep(cr, 0.0, r);
+    float halo = mix(exp(-r*r*5.0)*0.5, exp(-r*7.0)*0.9 + exp(-r*r*2.2)*0.25, vGlare);
     vec3 col = vColor*(core*1.35 + halo) + vec3(core*core*0.3)*length(vColor);
     gl_FragColor = vec4(col*(1.0 - vFog*0.92), 1.0);
   }`;
@@ -356,14 +368,15 @@ function lightMaterial(min,max,fog){
   });
 }
 class Lights {
-  constructor(o={}){ this.o=Object.assign({min:1.7,max:44,fog:true},o); this.p=[]; this.c=[]; this.s=[]; this.base=[]; }
-  add(x,y,z,col,size=1.3){ const c=new THREE.Color(col); this.p.push(x,y,z); this.c.push(c.r,c.g,c.b); this.base.push(c); this.s.push(size); return this.s.length-1; }
+  constructor(o={}){ this.o=Object.assign({min:1.7,max:44,fog:true},o); this.p=[]; this.c=[]; this.s=[]; this.base=[]; this.d=[]; }
+  add(x,y,z,col,size=1.3,dir=null,sharp=0){ const c=new THREE.Color(col); this.p.push(x,y,z); if (dir){ const n=dir.clone().normalize(); this.d.push(n.x,n.y,n.z,sharp); } else this.d.push(0,0,0,0); this.c.push(c.r,c.g,c.b); this.base.push(c); this.s.push(size); return this.s.length-1; }
   build(parent){
     const g=new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p,3));
     this.col=new THREE.Float32BufferAttribute(this.c,3); this.col.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('aColor', this.col);
     g.setAttribute('aSize', new THREE.Float32BufferAttribute(this.s,1));
+    g.setAttribute('aDir', new THREE.Float32BufferAttribute(this.d,4));
     this.points=new THREE.Points(g, lightMaterial(this.o.min,this.o.max,this.o.fog));
     this.points.frustumCulled=false; this.points.renderOrder=5;
     parent.add(this.points); return this;
@@ -1066,9 +1079,9 @@ function buildA380({gltf}){
     tail:L.add(-35.98,8.45,0,0xffffff,0.8), strT:L.add(-35.98,8.05,0,0xffffff,1.6),
     // anti-collision beacons: the model's two red domes on the crown (x 13.75, z ±0.6) plus the belly beacon
     bcnT:L.add(13.75,10.95,0.63,0xff1a10,1.0), bcnT2:L.add(13.75,10.95,-0.56,0xff1a10,1.0), bcnB:L.add(bot.x,bot.y-0.18,0,0xff1a10,1.2),
-    llL:L.add(13.45,4.63,-5.87,0xfff6e6,0.42), llR:L.add(13.45,4.63,5.94,0xfff6e6,0.42),
-    llL1:L.add(13.44,4.46,-5.87,0xfff6e6,0.42), llR1:L.add(13.44,4.46,5.94,0xfff6e6,0.42),
-    llL2:L.add(13.33,4.8,-5.87,0xfff6e6,0.42), llR2:L.add(13.33,4.8,5.94,0xfff6e6,0.42), taxi:L.add(30.6,2.75,0,0xfff6e6,0.9),
+    llL:L.add(13.45,4.63,-5.87,0xfff6e6,0.42,V3(1,-0.07,-0.03),14), llR:L.add(13.45,4.63,5.94,0xfff6e6,0.42,V3(1,-0.07,0.03),14),
+    llL1:L.add(13.44,4.46,-5.87,0xfff6e6,0.42,V3(1,-0.07,-0.03),14), llR1:L.add(13.44,4.46,5.94,0xfff6e6,0.42,V3(1,-0.07,0.03),14),
+    llL2:L.add(13.33,4.8,-5.87,0xfff6e6,0.42,V3(1,-0.07,-0.03),14), llR2:L.add(13.33,4.8,5.94,0xfff6e6,0.42,V3(1,-0.07,0.03),14), taxi:L.add(30.6,2.75,0,0xfff6e6,0.9,V3(1,-0.04,0),10),
     logoL:L.add(ST[0].x,ST[0].y,ST[0].z,0xfff2dc,0.22), logoR:L.add(ST[1].x,ST[1].y,ST[1].z,0xfff2dc,0.22),
   };
   AC.lightPts={top,bot,LL,ST};
