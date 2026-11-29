@@ -1049,7 +1049,8 @@ function buildA380({gltf}){
   g.updateMatrixWorld(true); _inv.copy(g.matrixWorld).invert();
   const top = hit(V3(9,30,0),V3(0,-1,0)) || V3(9,10.85,0);
   const bot = hit(V3(-4,-5,0),V3(0,1,0)) || V3(-4,1.75,0);
-  const llPt = sd => (hit(V3(30,4.4,sd*6.2),V3(-1,0,0)) || V3(13.5,4.4,sd*6.2)).add(V3(0.25,0,0));
+  // landing lights: the model's twin lens housings under the wing root (x 9.85-10.61, y 3.18-3.64, z ±5.7-6.7)
+  const llPt = sd => V3(10.3, 3.33, sd*6.17);
   const stab = sd => (hit(V3(-27.6,30,sd*3.8),V3(0,-1,0)) || V3(-27.6,8.9,sd*3.8)).add(V3(0,0.12,0));
   const LL=[llPt(-1),llPt(1)], ST=[stab(-1),stab(1)];
   const L=new Lights({min:2.2,max:60});
