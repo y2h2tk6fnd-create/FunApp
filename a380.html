@@ -132,7 +132,7 @@ body.clean .hud, body.clean .dock, body.clean .key{display:none}
     <div><dt>Hdg</dt><dd><span id="hdg">090</span><small>°</small></dd></div>
   </dl>
   <p class="msg" id="msg">Cleared for takeoff, runway 09. Press Take off, or taxi to stand 21 for ground handling.</p>
-  <p class="credit">Aircraft model: <a href="https://sketchfab.com/3d-models/qantas-a380-a502bd0e1d044b06b63597d00309bb56" target="_blank" rel="noopener">“Qantas A380”</a> by <a href="https://sketchfab.com/zairiqzairiqpixarcarsbfdi" target="_blank" rel="noopener">zairiq-zairiq-123-pixar-cars-bfdi</a>, <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Scaled, re-lit, with window lights added.</p>
+  <p class="credit">Aircraft model: <a href="https://sketchfab.com/3d-models/qantas-a380-a502bd0e1d044b06b63597d00309bb56" target="_blank" rel="noopener">“Qantas A380”</a> by <a href="https://sketchfab.com/zairiqzairiqpixarcarsbfdi" target="_blank" rel="noopener">zairiq-zairiq-123-pixar-cars-bfdi</a>, <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Scaled, re-lit, with window lights and opening doors added. Pushback tug: <a href="https://sketchfab.com/3d-models/gameasset-airport-pushback-b7fce88407db486fa9a082042424c15f" target="_blank" rel="noopener">“GameAsset - Airport Pushback”</a> by <a href="https://sketchfab.com/loic.alix" target="_blank" rel="noopener">Loïc ALIX</a>, <a href="http://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener">CC BY-NC 4.0</a>.</p>
 </header>
 
 <aside class="ui views" aria-label="Camera and simulation rate">
@@ -231,6 +231,14 @@ const easeOutBack = t => { const c1=1.4, c3=c1+1; return 1 + c3*Math.pow(t-1,3) 
 const angDiff = (a,b) => { let d=(b-a)%(Math.PI*2); if(d>Math.PI) d-=Math.PI*2; if(d<-Math.PI) d+=Math.PI*2; return d; };
 const lerpAng = (a,b,t) => a + angDiff(a,b)*t;
 const headingOf = (dx,dz) => Math.atan2(-dz, dx);
+/* terrain height: flat airfield, faceted hills beyond; the runway 09 approach corridor is kept low */
+function terrainH(x,z){
+  const dx=Math.max(0,Math.abs(x+300)-2400), dz=Math.max(0,Math.abs(z-150)-800);
+  let m=smooth(clamp((Math.hypot(dx,dz)-500)/3800,0,1));
+  if (x<-1500 && x>-10000) m*=Math.max(0.12, smooth(clamp((Math.abs(z)-600)/1800,0,1)));
+  const n=Math.sin(x*0.00071+1.3)*Math.cos(z*0.00063-0.7)+0.55*Math.sin(x*0.0017+z*0.0012+2.1)+0.3*Math.sin(x*0.0041-z*0.0035);
+  return m*Math.max(0,n+0.55)*190;
+}
 
 /* =========================================================
    Renderer, scene, camera
@@ -273,7 +281,7 @@ if (THREE.EffectComposer && THREE.RenderPass && THREE.UnrealBloomPass){
       void main(){ vec4 c = texture2D(tDiffuse, vUv);
         float l = dot(c.rgb, vec3(0.2126,0.7152,0.0722));
         float mx = max(c.r, max(c.g, c.b));
-        float keep = mix(0.1, 0.62, smoothstep(0.45, 1.0, mx));
+        float keep = mix(0.58, 0.85, smoothstep(0.45, 1.0, mx));
         vec3 grey = vec3(l) * vec3(0.975, 0.99, 1.02);
         vec3 col = mix(grey, c.rgb, keep);
         col = col*0.97 + vec3(0.010,0.011,0.012);
@@ -398,7 +406,7 @@ class Lights {
     const a = Math.random()*Math.PI*2; const r = 5000 + Math.pow(Math.random(),0.7)*16000;
     const cl = Math.random()<0.5 ? (a>0.8 && a<2.6 ? 1 : 0.35) : 1;  // denser city to the south
     if (Math.random() > cl) continue;
-    city.add(Math.cos(a)*r, Math.random()<0.05? 20+Math.random()*60 : 2, Math.sin(a)*r, warm[(Math.random()*warm.length)|0], 3+Math.random()*4);
+    const cx=Math.cos(a)*r, cz=Math.sin(a)*r; city.add(cx, terrainH(cx,cz) + (Math.random()<0.05? 20+Math.random()*60 : 2), cz, warm[(Math.random()*warm.length)|0], 3+Math.random()*4);
   }
   city.build(scene);
   city.points.material.uniforms.uFog.value = 0;
@@ -512,7 +520,7 @@ function rep(t){ t.wrapS=t.wrapT=THREE.RepeatWrapping; return t; }
 const T_ASPH = rep(noiseTex([46,48,52],22,256,0.01));
 const T_CONC = rep(noiseTex([92,95,100],18,256,0.004));
 const T_GRASS = rep(noiseTex([16,24,17],14,256));
-function groundMat(tex, color, emissive=0x000000){ return new THREE.MeshStandardMaterial({map:tex, color, roughness:.95, metalness:0, depthWrite:false, emissive}); }
+function groundMat(tex, color, emissive=0x000000){ return new THREE.MeshStandardMaterial({map:tex, color, roughness:.95, metalness:0, depthWrite:false, depthTest:false, emissive}); }
 const GM = {
   grass: groundMat(T_GRASS, 0xffffff),
   rwy: groundMat(T_ASPH, 0xffffff, 0x050608),
@@ -525,7 +533,31 @@ function groundRect(x0,x1,z0,z1,mat,order,tile=24,y=0){
   const uv=g.attributes.uv; for(let i=0;i<uv.count;i++) uv.setXY(i, uv.getX(i)*w/tile, uv.getY(i)*d/tile);
   const m=new THREE.Mesh(g,mat); m.position.set((x0+x1)/2, y, (z0+z1)/2); m.renderOrder=order; scene.add(m); return m;
 }
-groundRect(-30000,30000,-30000,30000, GM.grass, -60, 40);
+/* ---------- cyber terrain: faceted low-poly mesh with glowing wire edges ---------- */
+{
+  const SIZE=40000, N=200, cell=SIZE/N;
+  const rnd=(i,j,k)=>{ const v=Math.sin(i*127.1+j*311.7+k*74.7)*43758.5453; return v-Math.floor(v); };
+  const G=new Array((N+1)*(N+1));
+  for (let i=0;i<=N;i++) for (let j=0;j<=N;j++){
+    const edge=(i===0||j===0||i===N||j===N);
+    const x=-SIZE/2+i*cell+(edge?0:(rnd(i,j,1)-0.5)*cell*0.72), z=-SIZE/2+j*cell+(edge?0:(rnd(i,j,2)-0.5)*cell*0.72);
+    G[i*(N+1)+j]=[x, terrainH(x,z)-0.4, z];
+  }
+  const P=[], Cc=[], LP=[], LC=[];
+  const face=(a,b,c,k)=>{ P.push(...a,...b,...c); const h=(a[1]+b[1]+c[1])/3; const v=0.055+k*0.03+Math.min(0.06,h/2600); for(let q=0;q<3;q++) Cc.push(v*0.94,v*0.98,v*1.06); };
+  const line=(a,b)=>{ LP.push(a[0],a[1]+0.6,a[2], b[0],b[1]+0.6,b[2]); for (const p of [a,b]){ const f=0.2+0.2*Math.min(1,(p[1]+0.4)/80); LC.push(f*0.93,f*0.98,f*1.04); } };
+  for (let i=0;i<N;i++) for (let j=0;j<N;j++){
+    const a=G[i*(N+1)+j], b=G[(i+1)*(N+1)+j], c=G[i*(N+1)+j+1], d=G[(i+1)*(N+1)+j+1];
+    face(a,c,b,rnd(i,j,3)); face(b,c,d,rnd(i,j,4));
+    line(a,b); line(a,c); line(b,c);
+  }
+  const tg=new THREE.BufferGeometry(); tg.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); tg.setAttribute('color',new THREE.Float32BufferAttribute(Cc,3)); tg.computeVertexNormals();
+  const terrain=new THREE.Mesh(tg,new THREE.MeshStandardMaterial({vertexColors:true, flatShading:true, roughness:.95, metalness:.05}));
+  terrain.renderOrder=-60; scene.add(terrain);
+  const lg=new THREE.BufferGeometry(); lg.setAttribute('position',new THREE.Float32BufferAttribute(LP,3)); lg.setAttribute('color',new THREE.Float32BufferAttribute(LC,3));
+  const wire=new THREE.LineSegments(lg,new THREE.LineBasicMaterial({vertexColors:true, transparent:true, opacity:0.55, depthWrite:false, fog:true}));
+  wire.renderOrder=-55; scene.add(wire);
+}
 groundRect(RWY.x0-75, RWY.x1+75, -RWY.half-8, RWY.half+8, GM.shoulder, -50);
 groundRect(RWY.x0-75, RWY.x1+75, -RWY.half, RWY.half, GM.rwy, -40);
 // taxiway A + connectors + apron
@@ -555,8 +587,8 @@ class QB {
     const nrm=new Float32Array(this.v.length); for(let i=1;i<nrm.length;i+=3) nrm[i]=1; g.setAttribute('normal', new THREE.BufferAttribute(nrm,3));
     const m=new THREE.Mesh(g,mat); m.renderOrder=order; scene.add(m); return m; }
 }
-const MK_W = new THREE.MeshStandardMaterial({color:0xe4e7ec, roughness:.8, emissive:0x2b2e34, side:THREE.DoubleSide, depthWrite:false});
-const MK_Y = new THREE.MeshStandardMaterial({color:0xf2bb12, roughness:.8, emissive:0x3a2a02, side:THREE.DoubleSide, depthWrite:false});
+const MK_W = new THREE.MeshStandardMaterial({color:0xe4e7ec, roughness:.8, emissive:0x2b2e34, side:THREE.DoubleSide, depthWrite:false, depthTest:false});
+const MK_Y = new THREE.MeshStandardMaterial({color:0xf2bb12, roughness:.8, emissive:0x3a2a02, side:THREE.DoubleSide, depthWrite:false, depthTest:false});
 const white = new QB(), yellow = new QB();
 
 // --- Runway markings (ICAO Annex 14, 60 m precision instrument runway) ---
@@ -586,7 +618,7 @@ function numberTex(txt){
 }
 function designator(txt, xc, rotY){
   const t=numberTex(txt);
-  const m=new THREE.MeshStandardMaterial({map:t, transparent:true, alphaTest:0.4, color:0xe4e7ec, emissive:0x2b2e34, emissiveMap:t, depthWrite:false, roughness:.8});
+  const m=new THREE.MeshStandardMaterial({map:t, alphaTest:0.4, color:0xe4e7ec, emissive:0x2b2e34, emissiveMap:t, depthWrite:false, depthTest:false, roughness:.8});
   const g=new THREE.PlaneGeometry(12, 9.8); g.rotateX(-Math.PI/2); g.rotateY(rotY);
   const mesh=new THREE.Mesh(g,m); mesh.position.set(xc,0.06,0); mesh.renderOrder=-30; scene.add(mesh);
 }
@@ -624,11 +656,11 @@ white.mesh(MK_W, -30); yellow.mesh(MK_Y, -30);
 // stand box markings + painted stand number
 {
   const t = canvasTex(512,256,(x,w,h)=>{ x.clearRect(0,0,w,h); x.fillStyle='#f2bb12'; x.font='700 200px Arial, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.save(); x.translate(w/2,h/2); x.scale(0.8,1); x.fillText('21',0,10); x.restore(); });
-  const m = new THREE.MeshStandardMaterial({map:t, transparent:true, alphaTest:0.4, color:0xf2bb12, emissive:0x3a2a02, emissiveMap:t, depthWrite:false});
+  const m = new THREE.MeshStandardMaterial({map:t, alphaTest:0.4, color:0xf2bb12, emissive:0x3a2a02, emissiveMap:t, depthWrite:false, depthTest:false});
   const g = new THREE.PlaneGeometry(8,4); g.rotateX(-Math.PI/2); g.rotateY(Math.PI);
   const mesh=new THREE.Mesh(g,m); mesh.position.set(-900, 0.06, 330); mesh.renderOrder=-29; scene.add(mesh);
   const a = canvasTex(512,128,(x,w,h)=>{ x.clearRect(0,0,w,h); x.fillStyle='#f2bb12'; x.font='700 100px Arial, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('A380',w/2,h/2+6); });
-  const am = new THREE.MeshStandardMaterial({map:a, transparent:true, alphaTest:0.4, color:0xf2bb12, emissive:0x3a2a02, emissiveMap:a, depthWrite:false});
+  const am = new THREE.MeshStandardMaterial({map:a, alphaTest:0.4, color:0xf2bb12, emissive:0x3a2a02, emissiveMap:a, depthWrite:false, depthTest:false});
   const ag = new THREE.PlaneGeometry(6,1.5); ag.rotateX(-Math.PI/2); ag.rotateY(Math.PI);
   const amesh = new THREE.Mesh(ag,am); amesh.position.set(-905.5,0.06,336.2); amesh.renderOrder=-29; scene.add(amesh);
 }
@@ -768,7 +800,9 @@ function surf(s, y, side){            // point + outward normal on the real fuse
 function loadModel(){
   return new Promise((res,rej)=>{
     if (!THREE.GLTFLoader) return rej(new Error('GLTFLoader missing'));
-    new THREE.GLTFLoader().load('model/a380.gltf.json', g=>res({gltf:g}), undefined, rej);
+    const L=new THREE.GLTFLoader(); let a=null, t=null; const done=()=>{ if (a && t) res({gltf:a, tug:t}); };
+    L.load('model/a380.gltf.json', g=>{ a=g; done(); }, undefined, rej);
+    L.load('model/tug/tug.gltf.json', g=>{ t=g; done(); }, undefined, rej);
   });
 }
 
@@ -831,22 +865,33 @@ function buildA380({gltf}){
     {id:'U1',s:21.2,deck:'U',yaw:0}, {id:'U2',s:40.1,deck:'U',yaw:-35}, {id:'U3',s:48.9,deck:'U',yaw:-10}];
   AC.DOORS=DOORS;
   AC.doors={};
+  const doorFace=new THREE.MeshStandardMaterial({color:0xe7e9ec, roughness:.45, metalness:.05,
+    map:canvasTex(64,128,(x,w,h)=>{ x.fillStyle='#ffffff'; x.fillRect(0,0,w,h); x.strokeStyle='#8b9097'; x.lineWidth=3; x.strokeRect(3,3,w-6,h-6); x.fillStyle='#2a2d33'; x.beginPath(); x.ellipse(w/2,h*0.3,7,10,0,0,Math.PI*2); x.fill(); x.fillStyle='#9aa0a8'; x.fillRect(w/2-9,h*0.55,18,5); })});
+  const doorEdge=new THREE.MeshStandardMaterial({color:0xc9cdd3, roughness:.5});
   for (const d of DOORS) for (const sd of [-1,1]){
     const sill = d.deck==='M' ? 5.0 : 7.95, hgt = d.deck==='M'?1.93:1.85;
     const c=surf(d.s, sill+hgt/2, sd);
-    const m=new THREE.Mesh(new THREE.PlaneGeometry(1.07,hgt), M.doorOpen); m.position.copy(c.pos).addScaledVector(c.n,0.04); m.lookAt(m.position.clone().add(c.n)); m.visible=false; g.add(m);
-    const key=d.id+(sd<0?'L':'R'); AC.doors[key]={mesh:m, d, side:sd, sill, center:c, open(o){ m.visible=!!o; }};
+    // frame: +Z = outward normal, +X along the fuselage (forward on the starboard side, aft on port)
+    const fr=new THREE.Group(); fr.position.copy(c.pos); fr.lookAt(c.pos.clone().add(c.n)); g.add(fr);
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(1.07,hgt), M.doorOpen); m.position.z=0.03; m.visible=false; fr.add(m);
+    const pan=new THREE.Mesh(new THREE.BoxGeometry(1.07,hgt,0.1), [doorEdge,doorEdge,doorEdge,doorEdge,doorFace,doorEdge]); pan.visible=false; fr.add(pan);
+    const fwd=sd;   // local +X points forward on starboard, aft on port
+    const key=d.id+(sd<0?'L':'R');
+    const D={mesh:m, d, side:sd, sill, center:c, p:0,
+      set(p){ D.p=p; m.visible=pan.visible=p>0.005; const a=smooth(clamp(p/0.35,0,1)), b=smooth(clamp((p-0.35)/0.65,0,1)); pan.position.set(fwd*1.2*b, 0, 0.07+0.3*a); },
+      open(o){ const from=D.p, to=o?1:0; if (from===to) return Promise.resolve(); return tween(2.4*Math.abs(to-from), q=>D.set(lerp(from,to,q)), t=>t); }};
+    AC.doors[key]=D;
   }
   // forward cargo door (starboard, lower deck) hinged at its top edge
   {
     const cs=CARGO_S, top=4.55, bot=2.85; const ct=surf(cs, top, 1), cb=surf(cs,bot,1), cm=surf(cs,(top+bot)/2,1);
     const piv=new THREE.Group(); piv.position.copy(ct.pos); g.add(piv);
-    const pan=new THREE.Mesh(new THREE.PlaneGeometry(2.7,1.72), new THREE.MeshStandardMaterial({color:0xe6e8ec, roughness:.5, side:THREE.DoubleSide}));
+    const pan=new THREE.Mesh(new THREE.BoxGeometry(2.7,1.72,0.09), new THREE.MeshStandardMaterial({color:0xe7e9ec, roughness:.45, metalness:.05}));
     const dv=cb.pos.clone().sub(ct.pos); const ang=Math.atan2(dv.z, -dv.y);
-    pan.position.set(0,-0.86,0.03); pan.rotation.y=Math.PI/2; const tilt=new THREE.Group(); tilt.rotation.x=-ang; tilt.add(pan); piv.add(tilt);
-    const hole=new THREE.Mesh(new THREE.PlaneGeometry(2.6,1.62), new THREE.MeshBasicMaterial({color:0x2a2218})); hole.position.copy(cm.pos).addScaledVector(cm.n,0.03); hole.lookAt(hole.position.clone().add(cm.n)); hole.visible=false; g.add(hole);
+    pan.position.set(0,-0.86,0.06); const tilt=new THREE.Group(); tilt.rotation.x=-ang; tilt.add(pan); piv.add(tilt);
+    const hole=new THREE.Mesh(new THREE.PlaneGeometry(2.6,1.62), new THREE.MeshBasicMaterial({color:0x6b5536})); hole.position.copy(cm.pos).addScaledVector(cm.n,0.03); hole.lookAt(hole.position.clone().add(cm.n)); hole.visible=false; g.add(hole);
     pan.visible=false;
-    AC.cargo={set(p){ tilt.rotation.x = -ang - p*1.75; hole.visible=p>0.02; pan.visible=p>0.01; }};
+    AC.cargo={set(p){ tilt.rotation.x = -ang - smooth(p)*1.8; hole.visible=p>0.02; pan.visible=p>0.01; }};
   }
 
   /* --- exterior lights (positions taken from the model) --- */
@@ -965,14 +1010,14 @@ const BRIDGES=[ buildBridge(SV(47,-13,5.6), {yaw:headingOf(-1,-0.36), L:14.5}, '
 
 /* --- towbarless tug --- */
 function buildTug(){
-  const g=new THREE.Group(); standGroup.add(g);
-  const body=box(6.2,1.15,4.2,M.yellowV); body.position.set(-1.3,0.95,0); g.add(body);
-  for (const z of [-1.55,1.55]){ const arm=box(2.6,0.9,1.1,M.yellowV); arm.position.set(3.1,0.85,z); g.add(arm); }
-  const cradle=box(0.4,0.5,2.0,M.blackV); cradle.position.set(1.9,0.55,0); g.add(cradle);
-  const cab=box(1.5,0.85,1.7,M.glass); cab.position.set(-2.8,1.95,1.1); g.add(cab);
-  const cabR=box(1.6,0.12,1.8,M.yellowV); cabR.position.set(-2.8,2.42,1.1); g.add(cabR);
-  for (const [x,z] of [[-3,-1.85],[-3,1.85],[2.4,-1.85],[2.4,1.85]]){ const tg=new THREE.CylinderGeometry(0.6,0.6,0.5,16); tg.rotateX(Math.PI/2); const w=new THREE.Mesh(tg,M.tyre); w.position.set(x,0.6,z); g.add(w); }
-  const vl=vehLights(g,[[-2.8,2.6,1.1,0xffa21a,0.45],[4.4,1.0,-1.6,0xfff4e0,0.35],[4.4,1.0,1.6,0xfff4e0,0.35],[-4.45,1.0,-1.6,0xff2a1a,0.3],[-4.45,1.0,1.6,0xff2a1a,0.3]]);
+  // "GameAsset - Airport Pushback" by Loïc ALIX (CC BY-NC 4.0): towbarless tug, cradle at the front (+X)
+  const g=new THREE.Group();
+  const wrap=new THREE.Group(); wrap.rotation.y=Math.PI/2; wrap.add(MODEL.tug.scene); g.add(wrap);
+  MODEL.tug.scene.traverse(o=>{ if (o.isMesh){ const ms=Array.isArray(o.material)?o.material:[o.material]; for (const mm of ms){ if (mm.map){ mm.map.encoding=THREE.LinearEncoding; mm.map.needsUpdate=true; } if (mm.emissiveMap){ mm.emissiveMap.encoding=THREE.LinearEncoding; } mm.needsUpdate=true; } } });
+  g.updateMatrixWorld(true); const bb=new THREE.Box3().setFromObject(wrap);
+  wrap.position.set(-(bb.min.x+bb.max.x)/2, -bb.min.y, -(bb.min.z+bb.max.z)/2);
+  standGroup.add(g);
+  const vl=vehLights(g,[[-2.0,2.15,-0.3,0xffa21a,0.45],[4.35,0.9,-1.75,0xfff4e0,0.32],[4.35,0.9,1.75,0xfff4e0,0.32],[-4.3,0.85,-1.1,0xff2a1a,0.26],[-4.3,0.85,1.1,0xff2a1a,0.26]]);
   beacons.push({L:vl.L,i:vl.ids[0],ph:0.3});
   return {g, state:'away', staging:SV(47,24)};
 }
@@ -1108,8 +1153,8 @@ function anyBusy(){ return Object.values(SVC).some(s=>s.busy) || seqBusy; }
 async function bridgesDock(){ const s=SVC.bridges; s.busy=true; refreshUI(); say('Jet bridges moving to doors M1L (main deck) and U1L (upper deck).');
   await tween(9, p=>BRIDGES.forEach(b=>b.set(p)));
   BRIDGES.forEach(b=>AC.doors[b.door].open(true)); s.on=true; s.busy=false; say('Both jet bridges docked. Doors M1L and U1L open for boarding.'); refreshUI(); }
-async function bridgesRetract(){ const s=SVC.bridges; s.busy=true; refreshUI(); BRIDGES.forEach(b=>AC.doors[b.door].open(false)); say('Doors closed, jet bridges retracting.');
-  await wait(1); await tween(8, p=>BRIDGES.forEach(b=>b.set(1-p))); s.on=false; s.busy=false; say('Jet bridges parked clear of the aircraft.'); refreshUI(); }
+async function bridgesRetract(){ const s=SVC.bridges; s.busy=true; refreshUI(); say('Closing doors M1L and U1L.');
+  await Promise.all(BRIDGES.map(b=>AC.doors[b.door].open(false))); say('Doors closed, jet bridges retracting.'); await wait(0.5); await tween(8, p=>BRIDGES.forEach(b=>b.set(1-p))); s.on=false; s.busy=false; say('Jet bridges parked clear of the aircraft.'); refreshUI(); }
 
 function blockedDoors(){ const b=new Set(); if (SVC.bridges.on) { b.add('U1L'); b.add('M1L'); } if (SVC.cater.on) b.add('M5R'); if (SVC.bags.on) { b.add('M2R'); b.add('U1R'); b.add('M1R'); } return b; }
 let slideSet=[];
@@ -1117,7 +1162,7 @@ async function slidesDeploy(){ const s=SVC.slides; s.busy=true; refreshUI();
   const blk=blockedDoors(); slideSet=Object.keys(SLIDES).filter(k=>!blk.has(k));
   say(`Evacuation! ${slideSet.length} doors open and slides inflate${blk.size? ' (doors at bridges and vehicles stay disarmed)':''}.`);
   slideSet.forEach((k,i)=>{ AC.doors[k].open(true); });
-  await Promise.all(slideSet.map((k,i)=> wait(0.15*i + Math.random()*0.4).then(()=>{ const g=SLIDES[k].grp; g.visible=true; return tween(4.5, p=>g.scale.setScalar(Math.max(0.001,p)), easeOutBack); })));
+  await Promise.all(slideSet.map((k,i)=> wait(1.7 + 0.12*i + Math.random()*0.4).then(()=>{ const g=SLIDES[k].grp; g.visible=true; return tween(4.5, p=>g.scale.setScalar(Math.max(0.001,p)), easeOutBack); })));
   s.on=true; s.busy=false; say(`${slideSet.length} escape slides deployed — the A380 carries 16, 10 on the main deck and 6 on the upper deck.`); refreshUI(); }
 async function slidesStow(fast){ const s=SVC.slides; s.busy=true; refreshUI(); say('Deflating and restowing the slides.');
   await Promise.all(slideSet.map(k=>{ const g=SLIDES[k].grp; return tween(fast?1.5:3, p=>g.scale.setScalar(Math.max(0.001,1-p))).then(()=>{ g.visible=false; AC.doors[k].open(false); }); }));
@@ -1128,7 +1173,7 @@ async function caterArrive(){ const s=SVC.cater; s.busy=true; refreshUI(); say('
   say('Raising the catering body to main-deck sill height (4.95 m).');
   await tween(6, p=>CATER.setLift(lerp(1.0,4.95,p),0)); await tween(2, p=>CATER.setLift(4.95,p));
   AC.doors.M5R.open(true); s.on=true; s.busy=false; say('Catering docked at M5R. Galley carts being exchanged.'); refreshUI(); }
-async function caterLeave(){ const s=SVC.cater; s.busy=true; refreshUI(); AC.doors.M5R.open(false); say('Catering truck lowering and pulling back.');
+async function caterLeave(){ const s=SVC.cater; s.busy=true; refreshUI(); say('Closing door M5R.'); await AC.doors.M5R.open(false); say('Catering truck lowering and pulling back.');
   await tween(1.5, p=>CATER.setLift(4.95,1-p)); await tween(5, p=>CATER.setLift(lerp(4.95,1.0,p),0));
   const rev=new Path(CATER_PATH.pts.slice().reverse()).profile({vmax:4,alat:0.8,decel:0.8});
   await drive(rev, placeOnPath(CATER.g,true), {accel:0.8});

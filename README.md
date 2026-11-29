@@ -29,3 +29,13 @@ Changes made to the model:
 - binary buffer embedded into `model/a380.gltf.json`
 - landing gear split into nose, port and starboard groups so it can retract
 - glowing cabin-window panes placed over the painted windows (positions measured from the texture), with the cockpit left dark
+
+## Pushback tug model and credit
+This work is based on ["GameAsset - Airport Pushback"](https://sketchfab.com/3d-models/gameasset-airport-pushback-b7fce88407db486fa9a082042424c15f) by [Loïc ALIX](https://sketchfab.com/loic.alix), licensed under [CC BY-NC 4.0](http://creativecommons.org/licenses/by-nc/4.0/) (non-commercial use only). See `model/tug/license.txt`.
+
+Changes made to the tug model:
+- kept only the highest-detail version (LOD0)
+- embedded the geometry into `model/tug/tug.gltf.json`
+- textures downscaled to 1024 px JPEG
+
+Because of this licence, the project as a whole must not be used commercially while the tug model is included.

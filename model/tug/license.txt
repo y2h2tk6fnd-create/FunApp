@@ -1,0 +1,11 @@
+Model Information:
+* title:	GameAsset - Airport Pushback
+* source:	https://sketchfab.com/3d-models/gameasset-airport-pushback-b7fce88407db486fa9a082042424c15f
+* author:	Loïc ALIX (https://sketchfab.com/loic.alix)
+
+Model License:
+* license type:	CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)
+* requirements:	Author must be credited. No commercial use.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "GameAsset - Airport Pushback" (https://sketchfab.com/3d-models/gameasset-airport-pushback-b7fce88407db486fa9a082042424c15f) by Loïc ALIX (https://sketchfab.com/loic.alix) licensed under CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)
