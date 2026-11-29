@@ -1079,16 +1079,16 @@ function buildA380({gltf}){
     tail:L.add(-35.98,8.45,0,0xffffff,0.8), strT:L.add(-35.98,8.05,0,0xffffff,1.6),
     // anti-collision beacons: the model's two red domes on the crown (x 13.75, z ±0.6) plus the belly beacon
     bcnT:L.add(13.75,10.95,0.63,0xff1a10,1.0), bcnT2:L.add(13.75,10.95,-0.56,0xff1a10,1.0), bcnB:L.add(bot.x,bot.y-0.18,0,0xff1a10,1.2),
-    llL:L.add(13.45,4.63,-5.87,0xfff6e6,0.42,V3(1,-0.07,-0.03),14), llR:L.add(13.45,4.63,5.94,0xfff6e6,0.42,V3(1,-0.07,0.03),14),
-    llL1:L.add(13.44,4.46,-5.87,0xfff6e6,0.42,V3(1,-0.07,-0.03),14), llR1:L.add(13.44,4.46,5.94,0xfff6e6,0.42,V3(1,-0.07,0.03),14),
-    llL2:L.add(13.33,4.8,-5.87,0xfff6e6,0.42,V3(1,-0.07,-0.03),14), llR2:L.add(13.33,4.8,5.94,0xfff6e6,0.42,V3(1,-0.07,0.03),14), taxi:L.add(30.14,2.3,0,0xfff6e6,0.7,V3(1,-0.04,0),10),
+    llL:L.add(13.45,4.63,-5.87,0xfff9f1,0.42,V3(1,-0.07,-0.03),14), llR:L.add(13.45,4.63,5.94,0xfff9f1,0.42,V3(1,-0.07,0.03),14),
+    llL1:L.add(13.44,4.46,-5.87,0xfff9f1,0.42,V3(1,-0.07,-0.03),14), llR1:L.add(13.44,4.46,5.94,0xfff9f1,0.42,V3(1,-0.07,0.03),14),
+    llL2:L.add(13.33,4.8,-5.87,0xfff9f1,0.42,V3(1,-0.07,-0.03),14), llR2:L.add(13.33,4.8,5.94,0xfff9f1,0.42,V3(1,-0.07,0.03),14), taxi:L.add(30.14,2.3,0,0xffebd0,0.7,V3(1,-0.04,0),10),
     logoL:L.add(ST[0].x,ST[0].y,ST[0].z,0xfff2dc,0.22), logoR:L.add(ST[1].x,ST[1].y,ST[1].z,0xfff2dc,0.22),
   };
   AC.lightPts={top,bot,LL,ST};
   L.build(g); AC.lights=L; L.points.material.uniforms.uBias.value=0.6;
   const mkSpot=(c,i,dist,ang,pen,p,t)=>{ const s=new THREE.SpotLight(c,i,dist,ang,pen,1); s.position.copy(p); s.target.position.copy(t); g.add(s,s.target); return s; };
-  AC.land=LL.map((p,i)=>{ const s=mkSpot(0xfff3e0,0,330,0.2,0.5,p,V3(220,-14,p.z*1.6)); s.decay=2; return s; });   // quadratic falloff: bright for ~100 m, faint by ~300 m
-  AC.taxi=mkSpot(0xfff3e0,0,130,0.42,0.6,V3(30.2,2.3,0),V3(90,-4,0)); AC.taxi.decay=2;
+  AC.land=LL.map((p,i)=>{ const s=mkSpot(0xfff8ee,0,330,0.2,0.5,p,V3(220,-14,p.z*1.6)); s.decay=2; return s; });   // quadratic falloff: bright for ~100 m, faint by ~300 m
+  AC.taxi=mkSpot(0xffe6c4,0,130,0.42,0.6,V3(30.2,2.3,0),V3(90,-4,0)); AC.taxi.decay=2;
   // spill from the landing lights onto the adjacent fuselage, and light bounced off the lit tarmac onto the belly/nose
   const mkGlow=(p,dist,c)=>{ const l=new THREE.PointLight(c,0,dist,2); l.position.copy(p); g.add(l); return l; };
   AC.spill=[mkGlow(V3(14.6,4.7,-6.6),11,0xfff0dc), mkGlow(V3(14.6,4.7,6.6),11,0xfff0dc)];
@@ -1096,7 +1096,7 @@ function buildA380({gltf}){
   // beacons that actually light their surroundings: belly one washes the tarmac, crown pair tints the upper fuselage
   const mkPt=(p,dist)=>{ const l=new THREE.PointLight(0xff2412,0,dist,2); l.position.copy(p); g.add(l); return l; };
   AC.bcnLights=[{l:mkPt(V3(bot.x,bot.y-0.35,0),30), k:2.2}, {l:mkPt(V3(13.75,11.35,0),14), k:1.1}];
-  AC.logo=ST.map(p=>mkSpot(0xfff0dc,0.9,30,0.55,0.6,p,V3(-31,17,-p.z*0.1)));
+  AC.logo=ST.map(p=>mkSpot(0xfff0dc,1.7,36,0.55,0.6,p,V3(-31,17,-p.z*0.1)));
   const beamGeo=new THREE.ConeGeometry(16,170,24,1,true); beamGeo.translate(0,-85,0); beamGeo.rotateZ(Math.PI/2);
   const beamMat=new THREE.ShaderMaterial({transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide, uniforms:{uA:{value:0}},
     vertexShader:`varying float vT; void main(){ vT = clamp(position.x/170.0,0.0,1.0); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
