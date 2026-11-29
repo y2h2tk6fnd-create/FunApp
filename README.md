@@ -28,7 +28,8 @@ Changes made to the model:
 - scaled ×1.385 to real A380 dimensions (72.7 m long, 79.8 m span)
 - binary buffer embedded into `model/a380.gltf.json`
 - landing gear split into nose, port and starboard groups so it can retract
-- texture re-painted in matte charcoal with white panel-line outlines (`model/textures/a380_charcoal.jpg`); the livery's red keeps its hue
+- livery graded to matte charcoal with light seam lines in a shader, computed per texel from the original texture (`model/textures/a380_livery.png`) so it stays sharp; the livery's red keeps its hue
+- engine fans, aft flap-track fairings and gear bay doors cut out and animated
 - the model's own ailerons, spoilers, flaps, elevators and rudder cut out and hinged on their measured hinge lines
 - passenger and cargo doors rebuilt as curved shells sampled from the fuselage surface
 - glowing cabin-window panes placed over the painted windows (positions measured from the texture), with the cockpit left dark
