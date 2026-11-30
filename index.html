@@ -662,6 +662,7 @@ function designator(txt, xc, rotY){
   const m=new THREE.MeshStandardMaterial({map:t, alphaTest:0.4, color:0xffffff, emissive:0x1c1e22, emissiveMap:t, depthWrite:false, depthTest:false, roughness:.8});
   const g=new THREE.PlaneGeometry(12, 9.8); g.rotateX(-Math.PI/2); g.rotateY(rotY);
   const mesh=new THREE.Mesh(g,m); mesh.position.set(xc,0.06,0); mesh.renderOrder=-30; scene.add(mesh);
+  if (typeof groundRolloff==='function') groundRolloff(m); else (window.__rollLater=window.__rollLater||[]).push(m);
 }
 designator('09', RWY.x0+52.5, -Math.PI/2);
 designator('27', RWY.x1-52.5, Math.PI/2);
@@ -693,6 +694,18 @@ for (const x of CONNECTORS){
   for (const dz of [0.15, -0.45]) for (let k=-11; k<11; k+=2) yellow.rect(x+k+0.5, HOLD_Z+dz, 1, 0.3);
 }
 white.mesh(MK_W, -30); yellow.mesh(MK_Y, -30);
+/* highlight roll-off for lit ground: beam-lit pavement and markings compress smoothly instead of
+   clipping to white (keeps the lit pool, avoids blowing out the view at low camera angles) */
+function groundRolloff(m){
+  const prev=m.onBeforeCompile;
+  m.onBeforeCompile=sh=>{ if (prev) prev(sh); sh.fragmentShader=sh.fragmentShader.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );',
+    `float rgL = dot(outgoingLight, vec3(0.2126,0.7152,0.0722));
+     float rgK = 0.32;
+     if (rgL > rgK){ float rgT = rgK + (rgL-rgK)/(1.0+(rgL-rgK)*2.4); outgoingLight *= rgT/rgL; }
+     gl_FragColor = vec4( outgoingLight, diffuseColor.a );`); };
+  m.customProgramCacheKey=()=>'ground-rolloff-'+m.uuid; m.needsUpdate=true;
+}
+for (const m of [GM.rwy, GM.shoulder, GM.twy, GM.apron, MK_W, MK_Y, ...(window.__rollLater||[])]) groundRolloff(m);
 
 // stand box markings + painted stand number
 {
