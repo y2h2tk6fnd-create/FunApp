@@ -403,7 +403,8 @@ class Lights {
     this.points.frustumCulled=false; this.points.renderOrder=5;
     parent.add(this.points); ALL_LIGHTS.push(this); return this;
   }
-  set(i,k){ const b=this.base[i], a=this.col.array; a[i*3]=b.r*k; a[i*3+1]=b.g*k; a[i*3+2]=b.b*k; this.col.needsUpdate=true; }
+  set(i,k){ const b=this.base[i], a=this.col.array; a[i*3]=b.r*k; a[i*3+1]=b.g*k; a[i*3+2]=b.b*k; this.col.needsUpdate=true;
+    if (this.rcol){ for (let q=0;q<4;q++){ const j=(i*4+q)*3; this.rcol[j]=a[i*3]; this.rcol[j+1]=a[i*3+1]; this.rcol[j+2]=a[i*3+2]; } this.rcolAttr.needsUpdate=true; } }
   setHex(i,hex,k=1){ this.base[i]=new THREE.Color(hex); this.set(i,k); }
 }
 
@@ -903,15 +904,18 @@ function buildA380({gltf}){
   AC.body=body; AC.bodyMat=mat;
 
   /* --- landing gear: split the single gear mesh into nose / port / starboard so it can retract --- */
-  AC.gear=[];
+  AC.gear=[]; AC.wheels=[];
   if (gearMesh){
     let geo=gearMesh.geometry.clone();
     geo.applyMatrix4(new THREE.Matrix4().copy(g.matrixWorld).invert().multiply(gearMesh.matrixWorld));
     if (geo.index) geo=geo.toNonIndexed();
     if (!geo.attributes.normal) geo.computeVertexNormals();
     const P=geo.attributes.position, N=geo.attributes.normal, U=geo.attributes.uv;
+    const WH={"w":[[-2.831,0.705,-3.291,0.672],[-2.831,0.705,-1.503,0.672],[-2.831,0.705,1.576,0.672],[-2.831,0.705,3.363,0.672],[-1.086,0.705,-3.291,0.672],[-1.086,0.705,-1.503,0.672],[-1.086,0.705,1.576,0.672],[-1.086,0.705,3.363,0.672],[0.659,0.705,-3.291,0.672],[0.659,0.705,-1.503,0.672],[0.659,0.705,1.576,0.672],[0.659,0.705,3.363,0.672],[1.258,0.705,-6.698,0.672],[1.258,0.705,-4.911,0.672],[1.258,0.705,4.983,0.672],[1.258,0.705,6.77,0.672],[2.904,0.705,-6.698,0.672],[2.904,0.705,-4.911,0.672],[2.904,0.705,4.983,0.672],[2.904,0.705,6.77,0.672],[29.972,0.705,0.642,0.711],[29.972,0.705,-0.57,0.711]],"runs":[[19,4,21],[23,4,20],[3175,240,16],[3559,240,12],[3943,240,13],[4327,240,17],[4711,240,8],[5095,240,4],[5479,240,0],[5863,240,1],[6247,240,5],[6631,240,9],[7015,240,2],[7399,240,6],[7783,240,10],[8167,240,11],[8551,240,7],[8935,240,3],[9319,240,18],[9703,240,14],[10087,240,15],[10471,240,19],[16775,498,21],[17273,498,20],[20903,48,20],[20951,48,21],[21031,96,20],[21127,96,21],[21223,48,19],[21271,48,15],[21319,48,14],[21367,48,18],[21415,48,3],[21463,48,7],[21511,48,11],[21559,48,10],[21607,48,6],[21655,48,2],[21703,48,9],[21751,48,5],[21799,48,1],[21847,48,0],[21895,48,4],[21943,48,8],[21991,48,17],[22039,48,13],[22087,48,12],[22135,48,16],[23705,96,20],[23801,96,21],[24927,112,19],[25039,112,15],[25151,112,14],[25263,112,18],[25375,112,3],[25487,112,7],[25599,112,11],[25711,112,10],[25823,112,6],[25935,112,2],[26047,112,9],[26159,112,5],[26271,112,1],[26383,112,0],[26495,112,4],[26607,112,8],[26719,112,17],[26831,112,13],[26943,112,12],[27055,112,16],[27837,96,20],[27933,96,21]]};
+    const wOf=new Int16Array(P.count/3).fill(-1); for (const [st,n,w] of WH.runs) for (let k=0;k<n;k++) wOf[st+k]=w;
+    const wTris=WH.w.map(()=>[]);
     const buckets={nose:[],port:[],stbd:[]};
-    for (let t=0;t<P.count;t+=3){ const cx=(P.getX(t)+P.getX(t+1)+P.getX(t+2))/3, cz=(P.getZ(t)+P.getZ(t+1)+P.getZ(t+2))/3; buckets[cx>15?'nose':(cz<0?'port':'stbd')].push(t); }
+    for (let t=0;t<P.count;t+=3){ if (wOf[t/3]>=0){ wTris[wOf[t/3]].push(t); continue; } const cx=(P.getX(t)+P.getX(t+1)+P.getX(t+2))/3, cz=(P.getZ(t)+P.getZ(t+1)+P.getZ(t+2))/3; buckets[cx>15?'nose':(cz<0?'port':'stbd')].push(t); }
     for (const k in buckets){ const tris=buckets[k]; if (!tris.length) continue;
       const pa=new Float32Array(tris.length*9), na=new Float32Array(tris.length*9), ua=new Float32Array(tris.length*6); let i=0;
       for (const t of tris) for (let v=0;v<3;v++){ const j=t+v; pa[i*3]=P.getX(j); pa[i*3+1]=P.getY(j); pa[i*3+2]=P.getZ(j); na[i*3]=N.getX(j); na[i*3+1]=N.getY(j); na[i*3+2]=N.getZ(j); if (U){ ua[i*2]=U.getX(j); ua[i*2+1]=U.getY(j); } i++; }
@@ -921,6 +925,12 @@ function buildA380({gltf}){
       gg.translate(-pivot.x,-pivot.y,-pivot.z);
       const piv=new THREE.Group(); piv.position.copy(pivot); piv.add(new THREE.Mesh(gg,gearMat)); g.add(piv);
       AC.gear.push({piv, axis:k==='nose'?'z':'x', sign:k==='nose'?1:(k==='stbd'?1:-1)});
+      // wheels of this leg: own meshes spinning about their axles
+      WH.w.forEach(([cx,cy,cz,r],wi)=>{ const kk = cx>15?'nose':(cz<0?'port':'stbd'); if (kk!==k) return;
+        const tris=wTris[wi], pa2=new Float32Array(tris.length*9), na2=new Float32Array(tris.length*9), ua2=new Float32Array(tris.length*6); let q=0;
+        for (const t of tris) for (let v=0;v<3;v++){ const j=t+v; pa2[q*3]=P.getX(j)-cx; pa2[q*3+1]=P.getY(j)-cy; pa2[q*3+2]=P.getZ(j)-cz; na2[q*3]=N.getX(j); na2[q*3+1]=N.getY(j); na2[q*3+2]=N.getZ(j); if (U){ ua2[q*2]=U.getX(j); ua2[q*2+1]=U.getY(j); } q++; }
+        const wg=new THREE.BufferGeometry(); wg.setAttribute('position',new THREE.BufferAttribute(pa2,3)); wg.setAttribute('normal',new THREE.BufferAttribute(na2,3)); if (U) wg.setAttribute('uv',new THREE.BufferAttribute(ua2,2));
+        const wm=new THREE.Mesh(wg,gearMat); wm.position.set(cx-pivot.x, cy-pivot.y, cz-pivot.z); piv.add(wm); AC.wheels.push({m:wm, r}); });
     }
     gearMesh.visible=false;
   }
@@ -976,15 +986,12 @@ function buildA380({gltf}){
         let ax=V3(1,0,0), best=-1; for (let k=0;k<hp.length;k++) for (let j=k+1;j<Math.min(hp.length,k+40);j++){ const d=hp[j].clone().sub(hp[k]); const L=d.length(); if (L>best){ best=L; ax=d; } }
         ax.normalize(); if (ax.x<0) ax.negate();
         for (let i=0;i<pa.length;i+=3){ pa[i]-=h0.x; pa[i+1]-=h0.y; pa[i+2]-=h0.z; }
-        // closed = panel tangent to the skin at the hinge, folded over its bay (toward the centreline)
+        // the model has these doors closed; they swing open (downward) only while the gear is in transit
         const cen=c.clone().sub(h0); const q=new THREE.Quaternion();
-        const nrm=V3(0, h0.y-(h0.x>20?4.6:6.0), h0.z).normalize();
-        const f=t=>{ q.setFromAxisAngle(ax,t*D2R); return cen.clone().applyQuaternion(q).dot(nrm); };
-        let bestT=0, bestS=1e9;
-        for (let t=-150;t<150;t+=0.5){ const f0=f(t), f1=f(t+0.5); if (f0===0 || f0*f1<0){ const tr=t+0.5*f0/(f0-f1); q.setFromAxisAngle(ax,tr*D2R); const cz=Math.abs(h0.z+cen.clone().applyQuaternion(q).z);
-          const score=cz*10+Math.abs(tr)*0.001; if (score<bestS){ bestS=score; bestT=tr; } } }
+        q.setFromAxisAngle(ax, 80*D2R); const yP=cen.clone().applyQuaternion(q).y; q.setFromAxisAngle(ax,-80*D2R); const yN=cen.clone().applyQuaternion(q).y;
+        const bestT = yP<yN ? 80 : -80;
         const piv=new THREE.Group(); piv.position.copy(h0); piv.add(new THREE.Mesh(mkGeo(pa,na,ua),mat)); g.add(piv);
-        AC.bays.push({piv, axis:ax, closed:bestT*D2R});
+        AC.bays.push({piv, axis:ax, open:bestT*D2R});
       }
     }
     const keep=[]; for (let t=0;t<ia.length/3;t++) if (!removed.has(t)) keep.push(ia[t*3],ia[t*3+1],ia[t*3+2]);
@@ -1333,7 +1340,7 @@ async function controlsCheck(){
   say('Ground spoilers up and down.'); c.spoil=45; await wait(2.4); c.spoil=0; await wait(1.4);
   ac.check=false; say('Flight controls checked: full and free.'); refreshUI();
 }
-function setGear(p){ ac.gear=p; const cl=smooth(clamp((0.16-p)/0.16,0,1)); for (const b of (AC.bays||[])) b.piv.quaternion.setFromAxisAngle(b.axis, b.closed*cl); for (const gr of AC.gear){ const a=(1-p)*Math.PI*0.5; if (gr.axis==='z') gr.piv.rotation.set(0,0,gr.sign*a); else gr.piv.rotation.set(gr.sign*a,0,0); gr.piv.visible = p>0.02; } }
+function setGear(p){ ac.gear=p; const op=smooth(clamp((p-0.02)/0.1,0,1))*smooth(clamp((0.98-p)/0.1,0,1)); for (const b of (AC.bays||[])) b.piv.quaternion.setFromAxisAngle(b.axis, b.open*op); for (const gr of AC.gear){ const a=(1-p)*Math.PI*0.5; if (gr.axis==='z') gr.piv.rotation.set(0,0,gr.sign*a); else gr.piv.rotation.set(gr.sign*a,0,0); gr.piv.visible = p>0.02; } }
 setGear(1);
 let gearBusy=false;
 function gearTo(down){ if (gearBusy) return; const from=ac.gear, to=down?1:0; if (from===to) return; gearBusy=true; tween(9, p=>setGear(lerp(from,to,p))).then(()=>gearBusy=false); }
@@ -1568,7 +1575,7 @@ camera.position.set(-1400-88, 30, -62); controls.target.copy(planeFocus(new THRE
    ========================================================= */
 const clock=new THREE.Clock(); let realT=0, hudT=0;
 const tmpV=new THREE.Vector3();
-function onResize(){ const w=innerWidth, h=innerHeight; renderer.setSize(w,h); if(composer){ composer.setSize(w,h); } if (edgeRT){ edgeRT.setSize(Math.round(w*DPR),Math.round(h*DPR)); edgePass.uniforms.res.value.set(Math.round(w*DPR),Math.round(h*DPR)); } camera.aspect=w/h; camera.updateProjectionMatrix(); if (typeof reflUniforms!=='undefined' && reflUniforms.uVH) reflUniforms.uVH.value=h*DPR; LU.uScale.value = h*DPR/(2*Math.tan(camera.fov*D2R/2)); }
+function onResize(){ const w=innerWidth, h=innerHeight; renderer.setSize(w,h); if(composer){ composer.setSize(w,h); } if (edgeRT){ edgeRT.setSize(Math.round(w*DPR),Math.round(h*DPR)); edgePass.uniforms.res.value.set(Math.round(w*DPR),Math.round(h*DPR)); } camera.aspect=w/h; camera.updateProjectionMatrix(); LU.uScale.value = h*DPR/(2*Math.tan(camera.fov*D2R/2)); }
 addEventListener('resize', onResize); onResize();
 
 function update(rdt){
@@ -1635,6 +1642,11 @@ function visuals(rdt){
     if (ng && ac.gear>0.99) ng.piv.rotation.y=ac.steer;
     if (TUG.g.parent===AC.group){ const nx=TUG_DOCK_X-3.2; TUG.g.position.set(nx+3.2*Math.cos(ac.steer), 0, -3.2*Math.sin(ac.steer)); TUG.g.rotation.set(0, Math.PI+ac.steer, 0); }
   }
+
+  // wheels: roll with ground speed, then spin down slowly from inertia once airborne
+  { const sdt=Math.min(rdt,0.1)*rate*ff, onG = AC.group.position.y<0.35 && ac.gear>0.99;
+    if (onG) ac.wroll = ac.v; else ac.wroll = (ac.wroll||0) * Math.exp(-sdt/9);
+    for (const w of AC.wheels) w.m.rotation.z -= (ac.wroll||0)/w.r*sdt; }
 
   // weather
   RAIN.m.uniforms.uT.value = realT; RAIN.m.uniforms.uCam.value.copy(camera.position); RAIN.m.uniforms.uA.value = WX.rain ? 0.55 : 0;
@@ -1732,48 +1744,53 @@ const PAVE_GLSL = `
     return clamp(r+t+c+a, 0.0, 1.0);
   }`;
 var reflUniforms = { uWet:{value:0} };
-const reflVS = PAVE_GLSL + `
-  attribute vec3 aColor; attribute float aSize;
-  uniform float uScale, uMin, uMax, uFogD, uWet, uVH, uGain;
-  varying vec3 vColor; varying float vFog; varying float vW;
+// each light gets a quad lying ON the pavement, running from its foot toward the viewer through the
+// mirror point; the pavement mask is evaluated per pixel, so nothing ever shows on grass or terrain
+const reflVS = `
+  attribute vec2 aCorner; attribute vec3 aColor; attribute float aSize;
+  uniform float uWet, uGain, uFogD;
+  varying vec2 vUV; varying vec2 vXZ; varying vec3 vColor; varying float vFog; varying float vPk;
   void main(){
     vec4 w = modelMatrix * vec4(position,1.0);
-    float h = max(w.y, 0.0);
-    vec4 m = vec4(w.x, -h, w.z, 1.0);                       // mirror image below the wet surface
-    vec4 mv = viewMatrix * m;
+    float h = max(w.y, 0.05);
+    vec2 foot = w.xz;
+    vec2 dc = cameraPosition.xz - foot; float dist = max(length(dc), 1.0);
+    vec2 toC = dc/dist; vec2 side = vec2(-toC.y, toC.x);
+    float camH = max(cameraPosition.y, 0.3);
+    float pk = dist * h/(camH+h);                       // distance from the foot to the mirror point
+    float len = clamp(pk*2.6 + 2.0, 2.5, min(dist*0.92, 240.0));
+    float wid = clamp(aSize*0.6 + dist*0.0045, 0.4, 3.4);
+    vec2 gp = foot + toC*len*aCorner.y + side*wid*aCorner.x;
+    vec4 mv = viewMatrix * vec4(gp.x, 0.045, gp.y, 1.0);
     gl_Position = projectionMatrix * mv;
-    // depth taken from a surface point part-way toward the viewer: the streak hangs down over nearer
-    // pavement and must not be hidden by it, but aircraft and vehicles in front still cover it
-    vec2 gxz = mix(cameraPosition.xz, w.xz, 0.6);
-    vec4 gp = projectionMatrix * viewMatrix * vec4(gxz.x, 0.03, gxz.y, 1.0);
-    gl_Position.z = clamp(gp.z/gp.w, -1.0, 1.0) * gl_Position.w;
-    float d = max(-mv.z, 0.1);
-    float s = aSize * uScale / d;
-    // a long vertical streak hanging below the mirror point (wet, slightly rough surface)
-    float len = clamp(s*9.0, 14.0, 150.0);
-    gl_PointSize = len;
-    gl_Position.y -= (len*0.42 / uVH) * 2.0 * gl_Position.w;
-    vW = clamp(clamp(s*0.9, 1.6, 6.0) / len, 0.01, 0.5);
-    float fadeH = 1.0 - smoothstep(25.0, 400.0, h);
-    vColor = aColor * clamp(pow(s/uMin, 0.6), 0.35, 1.0) * 0.55 * uGain * fadeH * onPave(w.xz) * uWet;
-    vFog = 1.0 - exp(-uFogD*uFogD*d*d);
+    vUV = aCorner; vXZ = gp; vPk = clamp(pk/len, 0.03, 0.85);
+    vColor = aColor * uWet * uGain * (1.0 - smoothstep(30.0, 300.0, w.y));
+    float d = -mv.z; vFog = 1.0 - exp(-uFogD*uFogD*d*d);
   }`;
-const reflFS = `
-  varying vec3 vColor; varying float vFog; varying float vW;
+const reflFS = PAVE_GLSL + `
+  varying vec2 vUV; varying vec2 vXZ; varying vec3 vColor; varying float vFog; varying float vPk;
   void main(){
-    vec2 c = gl_PointCoord - 0.5;
     if (dot(vColor,vColor) < 1e-6) discard;
-    float x = c.x / vW;
-    float t = c.y + 0.5;                                   // 0 at the top (near the light) .. 1 at the bottom
-    float a = exp(-x*x*2.2) * (1.0 - smoothstep(0.08, 1.0, t)) * smoothstep(0.0, 0.06, t);
-    a += exp(-x*x*0.25) * 0.12 * (1.0 - t);
-    gl_FragColor = vec4(vColor * a * (1.0 - vFog*0.92), 1.0);
+    float m = onPave(vXZ); if (m < 0.5) discard;
+    float v = vUV.y;
+    float prof = v < vPk ? smoothstep(0.0, vPk, v) : 1.0 - smoothstep(vPk, 1.0, v);
+    float a = (exp(-vUV.x*vUV.x*5.0) + 0.25*exp(-vUV.x*vUV.x*1.2)) * prof;
+    gl_FragColor = vec4(vColor * a * 1.7 * (1.0 - vFog*0.85), 1.0);
   }`;
-reflUniforms.uVH={value:innerHeight*DPR};
-const reflMat = new THREE.ShaderMaterial({ uniforms:{uScale:LU.uScale, uFogD:LU.uFogD, uMin:{value:1.4}, uMax:{value:44}, uWet:reflUniforms.uWet, uVH:reflUniforms.uVH, uGain:{value:1}},
-  vertexShader:reflVS, fragmentShader:reflFS, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending });
-const reflMatPlane = reflMat.clone(); reflMatPlane.uniforms.uScale=LU.uScale; reflMatPlane.uniforms.uFogD=LU.uFogD; reflMatPlane.uniforms.uWet=reflUniforms.uWet; reflMatPlane.uniforms.uVH=reflUniforms.uVH; reflMatPlane.uniforms.uGain.value=0.3;
-for (const L of ALL_LIGHTS){ if (L.o.fog===false) continue; const r=new THREE.Points(L.points.geometry, L===AC.lights ? reflMatPlane : reflMat); r.frustumCulled=false; r.renderOrder=4; L.points.parent.add(r); }
+function mkReflMat(gain){ return new THREE.ShaderMaterial({ uniforms:{uFogD:LU.uFogD, uWet:reflUniforms.uWet, uGain:{value:gain}},
+  vertexShader:reflVS, fragmentShader:reflFS, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending }); }
+const reflMat=mkReflMat(1), reflMatPlane=mkReflMat(0.3);
+for (const L of ALL_LIGHTS){ if (L.o.fog===false) continue;
+  const n=L.s.length, P=new Float32Array(n*12), Cn=new Float32Array(n*8), Sz=new Float32Array(n*4), I=[];
+  L.rcol=new Float32Array(n*12);
+  const crn=[[-1,0],[1,0],[1,1],[-1,1]];
+  for (let i=0;i<n;i++){ for (let k=0;k<4;k++){ const j=i*4+k; P[j*3]=L.p[i*3]; P[j*3+1]=L.p[i*3+1]; P[j*3+2]=L.p[i*3+2]; Cn[j*2]=crn[k][0]; Cn[j*2+1]=crn[k][1]; Sz[j]=L.s[i];
+      L.rcol[j*3]=L.col.array[i*3]; L.rcol[j*3+1]=L.col.array[i*3+1]; L.rcol[j*3+2]=L.col.array[i*3+2]; }
+    I.push(i*4,i*4+1,i*4+2, i*4,i*4+2,i*4+3); }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(P,3)); g.setAttribute('aCorner',new THREE.BufferAttribute(Cn,2)); g.setAttribute('aSize',new THREE.BufferAttribute(Sz,1));
+  L.rcolAttr=new THREE.BufferAttribute(L.rcol,3); L.rcolAttr.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aColor',L.rcolAttr); g.setIndex(I);
+  const r=new THREE.Mesh(g, L===AC.lights ? reflMatPlane : reflMat); r.frustumCulled=false; r.renderOrder=-15; r.userData.noEdge=true; L.points.parent.add(r);
+}
 
 // rain: streaks in a box that follows the camera, falling with a little wind
 const RAIN = (()=>{
