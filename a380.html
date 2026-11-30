@@ -225,6 +225,7 @@ const renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:'high-
 renderer.setPixelRatio(DPR);
 renderer.setSize(innerWidth, innerHeight);
 renderer.setClearColor(0x080809, 1);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
 host.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -337,10 +338,12 @@ function canvasTex(w,h,draw){ const c=document.createElement('canvas'); c.width=
    Point-light sprites (runway, nav, strobes…) — custom shader keeps
    lights visible at distance like real airfield lighting
    ========================================================= */
-const LU = { uScale:{value:1}, uFogD:{value:FOG_D}, uMirror:{value:0} };
+const LU = { uScale:{value:1}, uFogD:{value:FOG_D}, uMirror:{value:0},
+  tDepth:{value: edgeRT ? edgeRT.depthTexture : null}, uOcc:{value: edgeRT ? 1 : 0}, uRes: edgePass ? edgePass.uniforms.res : {value:new THREE.Vector2(1,1)}, uNear:{value:camera.near}, uFar:{value:camera.far} };
 const lightVS = `
   attribute vec3 aColor; attribute float aSize; attribute vec4 aDir;
-  uniform float uScale, uMin, uMax, uFog, uFogD, uBias, uMirror;
+  uniform float uScale, uMin, uMax, uFog, uFogD, uBias, uMirror, uOcc, uNear, uFar; uniform sampler2D tDepth; uniform vec2 uRes;
+  float occLin(float z){ float n=z*2.0-1.0; return 2.0*uNear*uFar/(uFar+uNear-n*(uFar-uNear)); }
   varying vec3 vColor; varying float vFog; varying float vGlare;
   void main(){
     vGlare = 0.0;
@@ -362,6 +365,20 @@ const lightVS = `
     gl_PointSize = clamp(s, uMin, aDir.w>0.0 ? uMax*1.6 : uMax);
     if (uMirror > 0.5) gl_PointSize = clamp(s*0.5, uMin, 18.0);
     vColor = aColor * clamp(pow(s/uMin, 0.6), 0.22, 1.0) * beam;
+    // occlusion: compare the light's depth with the scene depth (pre-pass) around its centre, so a
+    // light under a tyre or behind any object loses its halo too, not just the pixels in front of it
+    if (uOcc > 0.5 && uMirror < 0.5){
+      vec2 sc = gl_Position.xy / gl_Position.w * 0.5 + 0.5;
+      if (sc.x > 0.0 && sc.x < 1.0 && sc.y > 0.0 && sc.y < 1.0){
+        float tol = 0.35 + d*0.004, vis = 0.0; vec2 px = 1.6 / uRes;
+        vis += occLin(texture2D(tDepth, sc).x) > d - tol ? 1.0 : 0.0;
+        vis += occLin(texture2D(tDepth, sc + vec2(px.x,0.0)).x) > d - tol ? 1.0 : 0.0;
+        vis += occLin(texture2D(tDepth, sc - vec2(px.x,0.0)).x) > d - tol ? 1.0 : 0.0;
+        vis += occLin(texture2D(tDepth, sc + vec2(0.0,px.y)).x) > d - tol ? 1.0 : 0.0;
+        vis += occLin(texture2D(tDepth, sc - vec2(0.0,px.y)).x) > d - tol ? 1.0 : 0.0;
+        vis *= 0.2; vColor *= vis; if (vis < 0.01) gl_PointSize = 0.0;
+      }
+    }
     vFog = uFog > 0.5 ? 1.0 - exp(-uFogD*uFogD*d*d) : 0.0;
   }`;
 const lightFS = `
@@ -378,7 +395,7 @@ const lightFS = `
   }`;
 function lightMaterial(min,max,fog){
   return new THREE.ShaderMaterial({
-    uniforms:{uScale:LU.uScale, uFogD:LU.uFogD, uMirror:LU.uMirror, uMin:{value:min}, uMax:{value:max}, uFog:{value:fog?1:0}, uBias:{value:0}},
+    uniforms:{uScale:LU.uScale, uFogD:LU.uFogD, uMirror:LU.uMirror, tDepth:LU.tDepth, uOcc:LU.uOcc, uRes:LU.uRes, uNear:LU.uNear, uFar:LU.uFar, uMin:{value:min}, uMax:{value:max}, uFog:{value:fog?1:0}, uBias:{value:0}},
     vertexShader:lightVS, fragmentShader:lightFS, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending
   });
 }
@@ -816,7 +833,8 @@ for (const [x,z] of [[-990,345],[-810,345],[-1100,240],[-700,240]]){
 APRON.build(scene);
 const towerTop = new Lights({min:2,max:30}); const TOWER_RED = towerTop.add(-470,71.2,470,0xff2a1a,1.6); towerTop.build(scene);
 for (const [x,z,tx,tz] of [[-990,345,-935,300],[-810,345,-870,300]]){
-  const s=new THREE.SpotLight(0xffe7c8, 0.38, 300, 0.8, 0.7, 1); s.position.set(x,30,z); s.target.position.set(tx,0,tz); scene.add(s, s.target);
+  const s=new THREE.SpotLight(0xffe7c8, 0.5, 300, 0.8, 0.7, 1); s.position.set(x,30,z); s.target.position.set(tx,0,tz); scene.add(s, s.target);
+  s.castShadow=true; s.shadow.mapSize.set(2048,2048); s.shadow.camera.near=8; s.shadow.camera.far=160; s.shadow.bias=-0.0008; s.shadow.radius=4;
 }
 
 /* =========================================================
@@ -1655,6 +1673,8 @@ function visuals(rdt){
     if (onG) ac.wroll = ac.v; else ac.wroll = (ac.wroll||0) * Math.exp(-sdt/9);
     for (const w of AC.wheels) w.m.rotation.z -= (ac.wroll||0)/w.r*sdt; }
 
+  updateUnderGlow();
+
   // weather
   RAIN.m.uniforms.uT.value = realT; RAIN.m.uniforms.uCam.value.copy(camera.position); RAIN.m.uniforms.uA.value = WX.rain ? 0.55 : 0;
   { const y=AC.group.position.y, spd=Math.abs(ac.v), onWet = WX.spray && (WX.wet||WX.rain) && y<0.4;
@@ -1723,7 +1743,8 @@ function visuals(rdt){
 function frame(){
   const rdt=Math.min(clock.getDelta(), 0.1);
   update(rdt);
-  renderMirror(); if (composer){ renderEdges(); composer.render(); } else renderer.render(scene,camera);
+  renderMirror(); renderer.shadowMap.needsUpdate = true;
+  if (composer){ renderEdges(); renderer.shadowMap.needsUpdate = true; composer.render(); } else renderer.render(scene,camera);
   requestAnimationFrame(frame);
 }
 /* soft light pools: every airfield light washes the ground around it */
@@ -1867,6 +1888,26 @@ function applyWeather(){
 }
 applyWeather();
 
+/* runway / taxiway lights the aircraft is rolling over cast a faint coloured glow onto its belly:
+   a small pool of point lights, re-assigned each frame to the nearest airfield lights */
+const UNDER = Array.from({length:6}, ()=>{ const l=new THREE.PointLight(0xffffff,0,13,2); scene.add(l); return l; });
+const _uc=new THREE.Color();
+function updateUnderGlow(){
+  const P=AC.group.position;
+  if (P.y > 25){ for (const l of UNDER) l.intensity=0; return; }
+  const best=[]; const a=AL.col.array, p=AL.p;
+  for (let i=0;i<AL.s.length;i++){ const dx=p[i*3]-P.x, dz=p[i*3+2]-P.z; if (Math.abs(dx)>42 || Math.abs(dz)>42) continue;
+    const d2=dx*dx+dz*dz; if (d2>42*42) continue; best.push([d2,i]); }
+  best.sort((u,v)=>u[0]-v[0]);
+  UNDER.forEach((l,k)=>{ const b=best[k]; if (!b){ l.intensity=0; return; } const i=b[1];
+    l.position.set(p[i*3], p[i*3+1]+0.25, p[i*3+2]); l.color.setRGB(a[i*3],a[i*3+1],a[i*3+2]);
+    l.intensity = 0.6 * (1-smooth(clamp(P.y/25,0,1))); });
+}
+// shadows from the stand floodlights: aircraft, vehicles and bridges cast; apron/taxiway receive
+AC.group.traverse(o=>{ if (o.isMesh && !(o.userData&&o.userData.noEdge)) o.castShadow=true; });
+standGroup.traverse(o=>{ if (o.isMesh) o.castShadow=true; });
+{ const recv=new Set([GM.apron, GM.twy, GM.rwy, GM.shoulder, MK_W, MK_Y]); scene.traverse(o=>{ if (o.isMesh && recv.has(o.material)) o.receiveShadow=true; }); }
+
 /* matte charcoal pass: no reflections anywhere, colours pulled toward graphite */
 scene.traverse(o=>{ if (!o.isMesh) return; const ms=Array.isArray(o.material)?o.material:[o.material];
   for (const m of ms){ if (!m || !m.isMeshStandardMaterial || m.userData.done) continue; m.userData.done=true; m.roughness=1; m.metalness=0;
@@ -1877,6 +1918,6 @@ scene.traverse(o=>{ if (!o.isMesh) return; const ms=Array.isArray(o.material)?o.
 refreshUI();
 loadingEl.remove();
 requestAnimationFrame(frame);
-window.__a380 = {get refl(){ return {u:reflUniforms, n:ALL_LIGHTS.length, wx:WX}; }, get composer(){return composer}, set composer(v){composer=v}, charcoalize, setGear, ac, AC, SVC, TUG, tasks, standGroup, setView, ROUTE, camera, controls, setRate(r){rate=r;}, get view(){return view}, set view(v){view=v}};
+window.__a380 = {AL, get refl(){ return {u:reflUniforms, n:ALL_LIGHTS.length, wx:WX}; }, get composer(){return composer}, set composer(v){composer=v}, charcoalize, setGear, ac, AC, SVC, TUG, tasks, standGroup, setView, ROUTE, camera, controls, setRate(r){rate=r;}, get view(){return view}, set view(v){view=v}};
 })();
 </script>
