@@ -66,12 +66,18 @@ button{font:inherit;color:inherit}
 @keyframes pulse{50%{opacity:.2}}
 
 /* ---------- panels ---------- */
-.panel{bottom:calc(env(safe-area-inset-bottom,0px) + 128px);right:max(16px,env(safe-area-inset-right,0px));padding:14px 16px;width:min(330px,calc(100vw - 32px));font-size:.7rem;line-height:1.5;color:var(--fg-2);max-height:52vh;overflow:auto;
+.panel{z-index:3;bottom:calc(env(safe-area-inset-bottom,0px) + 168px);right:max(16px,env(safe-area-inset-right,0px));padding:14px 16px;width:min(330px,calc(100vw - 32px));font-size:.7rem;line-height:1.5;color:var(--fg-2);max-height:52vh;overflow:auto;
   background:rgba(14,15,17,.86);border:1px solid var(--hair);border-radius:8px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .panel h3{margin:0 0 7px;font-size:.6rem;font-weight:500;letter-spacing:.16em;text-transform:uppercase;color:var(--fg-3)}
 .panel ul{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:5px}
 .panel li{display:grid;grid-template-columns:12px 1fr;gap:9px;align-items:start}
 .panel p{margin:0 0 9px}
+.tg{display:flex;align-items:center;gap:10px;padding:6px 0;color:var(--fg);cursor:pointer;font-size:.72rem;letter-spacing:.02em}
+.tg input{appearance:none;-webkit-appearance:none;width:30px;height:16px;border-radius:9px;background:rgba(255,255,255,.12);border:1px solid var(--hair);position:relative;cursor:pointer;flex:none;margin:0;transition:background .15s}
+.tg input::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--fg-2);transition:transform .15s,background .15s}
+.tg input:checked{background:var(--on-bg)}
+.tg input:checked::after{transform:translateX(14px);background:var(--on-fg)}
+.tg input:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 .panel a{color:var(--fg);text-decoration:none;border-bottom:1px solid var(--hair)}
 .dot{width:6px;height:6px;border-radius:50%;margin-top:6px;background:currentColor;box-shadow:0 0 8px currentColor}
 #loading{position:fixed;inset:0;display:grid;place-items:center;z-index:5;font-size:.68rem;letter-spacing:.26em;text-transform:uppercase;color:var(--fg-3);background:var(--bg)}
@@ -86,7 +92,7 @@ body.clean .bar, body.clean .panel, body.clean .brand{display:none}
   .row::-webkit-scrollbar{display:none}
   .row>*{flex:none}
   .brand h1 span{display:none}
-  .panel{bottom:calc(env(safe-area-inset-bottom,0px) + 150px)}
+  .panel{bottom:calc(env(safe-area-inset-bottom,0px) + 175px)}
 }
 @media (prefers-reduced-motion:reduce){.pb[data-state="busy"] .bar-i::after,.status .phase.busy::before{animation:none}.pb[data-state="busy"] .bar-i::after{transform:none;width:100%}}
 </style>
@@ -123,6 +129,12 @@ body.clean .bar, body.clean .panel, body.clean .brand{display:none}
     <li><span class="dot" style="color:#ffffff"></span><span>Double-flash white strobes on the wingtips and tail cone</span></li>
     <li><span class="dot" style="color:#e2766a"></span><span>Red anti-collision beacons above and below the fuselage</span></li>
   </ul>
+</section>
+<section class="ui panel" id="settings" hidden>
+  <h3>Weather</h3>
+  <label class="tg"><input type="checkbox" id="s-wet" checked> <span>Wet runway reflections</span></label>
+  <label class="tg"><input type="checkbox" id="s-rain" checked> <span>Rain</span></label>
+  <label class="tg"><input type="checkbox" id="s-spray" checked> <span>Spray from the landing gear</span></label>
 </section>
 <section class="ui panel" id="credits" hidden>
   <h3>Credits</h3>
@@ -162,6 +174,7 @@ body.clean .bar, body.clean .panel, body.clean .brand{display:none}
     <span class="rl">INFO</span>
     <button class="chip" id="b-key" aria-pressed="false" aria-controls="key">Lights key</button>
     <button class="chip" id="b-credits" aria-pressed="false" aria-controls="credits">Credits</button>
+    <button class="chip" id="b-settings" aria-pressed="false" aria-controls="settings">Settings</button>
   </div>
 </footer>
 
@@ -367,6 +380,7 @@ function lightMaterial(min,max,fog){
     vertexShader:lightVS, fragmentShader:lightFS, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending
   });
 }
+const ALL_LIGHTS=[];
 class Lights {
   constructor(o={}){ this.o=Object.assign({min:1.7,max:44,fog:true},o); this.p=[]; this.c=[]; this.s=[]; this.base=[]; this.d=[]; }
   add(x,y,z,col,size=1.3,dir=null,sharp=0){ const c=new THREE.Color(col); this.p.push(x,y,z); if (dir){ const n=dir.clone().normalize(); this.d.push(n.x,n.y,n.z,sharp); } else this.d.push(0,0,0,0); this.c.push(c.r,c.g,c.b); this.base.push(c); this.s.push(size); return this.s.length-1; }
@@ -379,7 +393,7 @@ class Lights {
     g.setAttribute('aDir', new THREE.Float32BufferAttribute(this.d,4));
     this.points=new THREE.Points(g, lightMaterial(this.o.min,this.o.max,this.o.fog));
     this.points.frustumCulled=false; this.points.renderOrder=5;
-    parent.add(this.points); return this;
+    parent.add(this.points); ALL_LIGHTS.push(this); return this;
   }
   set(i,k){ const b=this.base[i], a=this.col.array; a[i*3]=b.r*k; a[i*3+1]=b.g*k; a[i*3+2]=b.b*k; this.col.needsUpdate=true; }
   setHex(i,hex,k=1){ this.base[i]=new THREE.Color(hex); this.set(i,k); }
@@ -1515,8 +1529,11 @@ B('b-tug').onclick=()=>{ pushback(); };
 for (const r of [1,2,4]) B('r-'+r).onclick=()=>{ rate=r; [1,2,4].forEach(k=>B('r-'+k).setAttribute('aria-pressed', String(k===r))); };
 B('b-hide').onclick=()=>{ const h=document.body.classList.toggle('clean'); B('b-hide').setAttribute('aria-pressed',String(h)); B('b-hide').textContent=h?'Show':'Hide'; };
 B('b-check').onclick=controlsCheck;
-B('b-credits').onclick=()=>{ const k=B('credits'); k.hidden=!k.hidden; B('b-credits').setAttribute('aria-pressed', String(!k.hidden)); if(!k.hidden){ B('key').hidden=true; B('b-key').setAttribute('aria-pressed','false'); } };
-B('b-key').onclick=()=>{ const k=B('key'); k.hidden=!k.hidden; B('b-key').setAttribute('aria-pressed', String(!k.hidden)); if(!k.hidden){ B('credits').hidden=true; B('b-credits').setAttribute('aria-pressed','false'); } };
+const PANELS=[['b-key','key'],['b-credits','credits'],['b-settings','settings']];
+for (const [bid,pid] of PANELS) B(bid).onclick=()=>{ const open=B(pid).hidden; for (const [b2,p2] of PANELS){ B(p2).hidden = !(open && p2===pid); B(b2).setAttribute('aria-pressed', String(open && p2===pid)); } };
+const WX={wet:true, rain:true, spray:true};
+try { Object.assign(WX, JSON.parse(localStorage.getItem('a380-weather')||'{}')); } catch(e){}
+for (const k of ['wet','rain','spray']){ const el=B('s-'+k); el.checked=!!WX[k]; el.onchange=()=>{ WX[k]=el.checked; try{ localStorage.setItem('a380-weather', JSON.stringify(WX)); }catch(e){} applyWeather(); }; }
 
 /* ---------- cameras ---------- */
 let view='chase'; const lastPlane=new THREE.Vector3().copy(AC.group.position);
@@ -1543,7 +1560,7 @@ camera.position.set(-1400-88, 30, -62); controls.target.copy(planeFocus(new THRE
    ========================================================= */
 const clock=new THREE.Clock(); let realT=0, hudT=0;
 const tmpV=new THREE.Vector3();
-function onResize(){ const w=innerWidth, h=innerHeight; renderer.setSize(w,h); if(composer){ composer.setSize(w,h); } if (edgeRT){ edgeRT.setSize(Math.round(w*DPR),Math.round(h*DPR)); edgePass.uniforms.res.value.set(Math.round(w*DPR),Math.round(h*DPR)); } camera.aspect=w/h; camera.updateProjectionMatrix(); LU.uScale.value = h*DPR/(2*Math.tan(camera.fov*D2R/2)); }
+function onResize(){ const w=innerWidth, h=innerHeight; renderer.setSize(w,h); if(composer){ composer.setSize(w,h); } if (edgeRT){ edgeRT.setSize(Math.round(w*DPR),Math.round(h*DPR)); edgePass.uniforms.res.value.set(Math.round(w*DPR),Math.round(h*DPR)); } camera.aspect=w/h; camera.updateProjectionMatrix(); if (typeof reflUniforms!=='undefined' && reflUniforms.uVH) reflUniforms.uVH.value=h*DPR; LU.uScale.value = h*DPR/(2*Math.tan(camera.fov*D2R/2)); }
 addEventListener('resize', onResize); onResize();
 
 function update(rdt){
@@ -1610,6 +1627,12 @@ function visuals(rdt){
     if (ng && ac.gear>0.99) ng.piv.rotation.y=ac.steer;
     if (TUG.g.parent===AC.group){ const nx=TUG_DOCK_X-3.2; TUG.g.position.set(nx+3.2*Math.cos(ac.steer), 0, -3.2*Math.sin(ac.steer)); TUG.g.rotation.set(0, Math.PI+ac.steer, 0); }
   }
+
+  // weather
+  RAIN.m.uniforms.uT.value = realT; RAIN.m.uniforms.uCam.value.copy(camera.position); RAIN.m.uniforms.uA.value = WX.rain ? 0.55 : 0;
+  { const y=AC.group.position.y, spd=Math.abs(ac.v), onWet = WX.spray && (WX.wet||WX.rain) && y<0.4;
+    const emit = onWet && spd>14 ? Math.min(1,(spd-14)/50)*420 : 0;
+    SPRAY.step(Math.min(rdt,0.05)*Math.min(rate*ff,3), emit); }
 
   // engines
   const fanT = !ac.engines ? 0 : p==='takeoff' ? 1 : (p==='airborne'||p==='approach') ? 0.7 : p==='rollout' ? 0.55 : 0.28;
@@ -1688,6 +1711,124 @@ function frame(){
   items.forEach(([x,z,c,r,k],i)=>{ dm.position.set(x,0.06,z); dm.scale.set(r*2,1,r*2); dm.updateMatrix(); im.setMatrixAt(i,dm.matrix); col.copy(c).multiplyScalar(k); im.setColorAt(i,col); });
   im.frustumCulled=false; im.renderOrder=-20; im.userData.noEdge=true; scene.add(im);
 }
+/* =========================================================
+   WEATHER: wet-pavement light reflections, rain, gear spray
+   ========================================================= */
+// pavement test shared by the reflection shader (runway + shoulders, taxiway A, connectors, apron, blast pads)
+const PAVE_GLSL = `
+  float onPave(vec2 p){
+    float r = step(abs(p.y), 38.0) * step(abs(p.x), 1575.0);
+    float t = step(abs(p.y-200.0), 13.0) * step(-1560.0, p.x) * step(p.x, 380.0);
+    float c = step(0.0, p.y) * step(p.y, 200.0) * (step(abs(p.x+1470.0),13.0) + step(abs(p.x+1200.0),13.0) + step(abs(p.x-300.0),13.0));
+    float a = step(-1160.0, p.x) * step(p.x, -640.0) * step(212.0, p.y) * step(p.y, 352.0);
+    return clamp(r+t+c+a, 0.0, 1.0);
+  }`;
+var reflUniforms = { uWet:{value:0} };
+const reflVS = PAVE_GLSL + `
+  attribute vec3 aColor; attribute float aSize;
+  uniform float uScale, uMin, uMax, uFogD, uWet, uVH, uGain;
+  varying vec3 vColor; varying float vFog; varying float vW;
+  void main(){
+    vec4 w = modelMatrix * vec4(position,1.0);
+    float h = max(w.y, 0.0);
+    vec4 m = vec4(w.x, -h, w.z, 1.0);                       // mirror image below the wet surface
+    vec4 mv = viewMatrix * m;
+    gl_Position = projectionMatrix * mv;
+    // depth taken from a surface point part-way toward the viewer: the streak hangs down over nearer
+    // pavement and must not be hidden by it, but aircraft and vehicles in front still cover it
+    vec2 gxz = mix(cameraPosition.xz, w.xz, 0.6);
+    vec4 gp = projectionMatrix * viewMatrix * vec4(gxz.x, 0.03, gxz.y, 1.0);
+    gl_Position.z = clamp(gp.z/gp.w, -1.0, 1.0) * gl_Position.w;
+    float d = max(-mv.z, 0.1);
+    float s = aSize * uScale / d;
+    // a long vertical streak hanging below the mirror point (wet, slightly rough surface)
+    float len = clamp(s*9.0, 14.0, 150.0);
+    gl_PointSize = len;
+    gl_Position.y -= (len*0.42 / uVH) * 2.0 * gl_Position.w;
+    vW = clamp(clamp(s*0.9, 1.6, 6.0) / len, 0.01, 0.5);
+    float fadeH = 1.0 - smoothstep(25.0, 400.0, h);
+    vColor = aColor * clamp(pow(s/uMin, 0.6), 0.35, 1.0) * 0.55 * uGain * fadeH * onPave(w.xz) * uWet;
+    vFog = 1.0 - exp(-uFogD*uFogD*d*d);
+  }`;
+const reflFS = `
+  varying vec3 vColor; varying float vFog; varying float vW;
+  void main(){
+    vec2 c = gl_PointCoord - 0.5;
+    if (dot(vColor,vColor) < 1e-6) discard;
+    float x = c.x / vW;
+    float t = c.y + 0.5;                                   // 0 at the top (near the light) .. 1 at the bottom
+    float a = exp(-x*x*2.2) * (1.0 - smoothstep(0.08, 1.0, t)) * smoothstep(0.0, 0.06, t);
+    a += exp(-x*x*0.25) * 0.12 * (1.0 - t);
+    gl_FragColor = vec4(vColor * a * (1.0 - vFog*0.92), 1.0);
+  }`;
+reflUniforms.uVH={value:innerHeight*DPR};
+const reflMat = new THREE.ShaderMaterial({ uniforms:{uScale:LU.uScale, uFogD:LU.uFogD, uMin:{value:1.4}, uMax:{value:44}, uWet:reflUniforms.uWet, uVH:reflUniforms.uVH, uGain:{value:1}},
+  vertexShader:reflVS, fragmentShader:reflFS, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending });
+const reflMatPlane = reflMat.clone(); reflMatPlane.uniforms.uScale=LU.uScale; reflMatPlane.uniforms.uFogD=LU.uFogD; reflMatPlane.uniforms.uWet=reflUniforms.uWet; reflMatPlane.uniforms.uVH=reflUniforms.uVH; reflMatPlane.uniforms.uGain.value=0.3;
+for (const L of ALL_LIGHTS){ if (L.o.fog===false) continue; const r=new THREE.Points(L.points.geometry, L===AC.lights ? reflMatPlane : reflMat); r.frustumCulled=false; r.renderOrder=4; L.points.parent.add(r); }
+
+// rain: streaks in a box that follows the camera, falling with a little wind
+const RAIN = (()=>{
+  const N=7000, P=new Float32Array(N*6), E=new Float32Array(N*2);
+  for (let i=0;i<N;i++){ const x=Math.random()*160, y=Math.random()*90, z=Math.random()*160; P.set([x,y,z,x,y,z],i*6); E[i*2]=0; E[i*2+1]=1; }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(P,3)); g.setAttribute('aEnd',new THREE.BufferAttribute(E,1));
+  const m=new THREE.ShaderMaterial({ transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+    uniforms:{ uT:{value:0}, uCam:{value:new THREE.Vector3()}, uA:{value:0} },
+    vertexShader:`attribute float aEnd; uniform float uT; uniform vec3 uCam; varying float vA;
+      void main(){
+        vec3 box = vec3(160.0, 90.0, 160.0);
+        vec3 vel = vec3(1.6, -9.5, 0.8);
+        vec3 p = position + vel*uT;
+        p = mod(p - (uCam - box*0.5), box) + (uCam - box*0.5);
+        p -= vel*0.045*aEnd;                                   // streak length = motion blur
+        vec4 mv = modelViewMatrix*vec4(p,1.0);
+        vA = (1.0 - smoothstep(30.0, 80.0, -mv.z)) * smoothstep(1.0, 6.0, -mv.z);
+        gl_Position = projectionMatrix*mv; }`,
+    fragmentShader:`uniform float uA; varying float vA; void main(){ gl_FragColor = vec4(vec3(0.62,0.65,0.7)*vA*uA, 1.0); }` });
+  const lines=new THREE.LineSegments(g,m); lines.frustumCulled=false; lines.renderOrder=7; scene.add(lines);
+  return {lines, m};
+})();
+
+// gear spray: soft grey puffs thrown up and back from the main bogies on a wet runway
+const SPRAY = (()=>{
+  const N=1400, P=new Float32Array(N*3), Lf=new Float32Array(N).fill(-1), Sz=new Float32Array(N), V=new Float32Array(N*3);
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(P,3)); g.setAttribute('aLife',new THREE.BufferAttribute(Lf,1)); g.setAttribute('aSize',new THREE.BufferAttribute(Sz,1));
+  const m=new THREE.ShaderMaterial({ transparent:true, depthWrite:false,
+    uniforms:{ uScale:LU.uScale, uFogD:LU.uFogD },
+    vertexShader:`attribute float aLife; attribute float aSize; uniform float uScale, uFogD; varying float vA;
+      void main(){ vec4 mv=modelViewMatrix*vec4(position,1.0); gl_Position=projectionMatrix*mv;
+        float d=max(-mv.z,0.1); float grow = 0.4 + aLife*1.8;
+        gl_PointSize = aLife<0.0 ? 0.0 : clamp(aSize*grow*uScale/d, 0.0, 260.0);
+        vA = aLife<0.0 ? 0.0 : (1.0-aLife)*(1.0-aLife)*0.32*smoothstep(0.0,0.08,aLife) * exp(-uFogD*uFogD*d*d); }`,
+    fragmentShader:`varying float vA; void main(){ vec2 c=gl_PointCoord-0.5; float a=exp(-dot(c,c)*9.0)*vA; if(a<0.004) discard; gl_FragColor=vec4(vec3(0.66,0.68,0.71), a); }` });
+  const pts=new THREE.Points(g,m); pts.frustumCulled=false; pts.renderOrder=6; scene.add(pts);
+  let head=0; const src=[V3(-2.8,0.4,-3.0),V3(-2.8,0.4,3.0),V3(1.6,0.4,-6.0),V3(1.6,0.4,6.0)], tmp=new THREE.Vector3(), fwd=new THREE.Vector3();
+  function step(dt, emitRate){
+    let n = emitRate*dt; const carry=n%1; n = Math.floor(n) + (Math.random()<carry?1:0);
+    fwd.set(Math.cos(ac.heading),0,-Math.sin(ac.heading));
+    for (let k=0;k<n;k++){
+      const i=head; head=(head+1)%N; const sp=src[(Math.random()*src.length)|0];
+      tmp.copy(sp).add(V3((Math.random()-0.5)*1.6,0,(Math.random()-0.5)*1.4)); AC.group.localToWorld(tmp); tmp.y=0.3;
+      P[i*3]=tmp.x; P[i*3+1]=tmp.y; P[i*3+2]=tmp.z;
+      const spd=Math.abs(ac.v), back=spd*(0.25+Math.random()*0.25), side=(Math.random()-0.5)*spd*0.12;
+      V[i*3]=-fwd.x*back - fwd.z*side; V[i*3+1]=2+Math.random()*3.5; V[i*3+2]=-fwd.z*back + fwd.x*side;
+      Lf[i]=0; Sz[i]=0.8+Math.random()*1.4;
+    }
+    for (let i=0;i<N;i++){ if (Lf[i]<0) continue; Lf[i]+=dt/1.8; if (Lf[i]>=1){ Lf[i]=-1; continue; }
+      V[i*3]*=Math.exp(-dt*1.6); V[i*3+2]*=Math.exp(-dt*1.6); V[i*3+1]-=dt*1.2;
+      P[i*3]+=V[i*3]*dt; P[i*3+1]=Math.max(0.2,P[i*3+1]+V[i*3+1]*dt); P[i*3+2]+=V[i*3+2]*dt; }
+    g.attributes.position.needsUpdate=true; g.attributes.aLife.needsUpdate=true; g.attributes.aSize.needsUpdate=true;
+  }
+  return {pts, step};
+})();
+const PAVE_MATS=[GM.rwy, GM.shoulder, GM.twy, GM.apron].map(m=>({m, c:m.color.clone()}));
+function applyWeather(){
+  reflUniforms.uWet.value = WX.wet ? 1 : 0;
+  for (const {m,c} of PAVE_MATS) m.color.copy(c).multiplyScalar(WX.wet ? 0.78 : 1);   // wet asphalt reads darker
+  RAIN.lines.visible = WX.rain; SPRAY.pts.visible = WX.spray;
+}
+applyWeather();
+
 /* matte charcoal pass: no reflections anywhere, colours pulled toward graphite */
 scene.traverse(o=>{ if (!o.isMesh) return; const ms=Array.isArray(o.material)?o.material:[o.material];
   for (const m of ms){ if (!m || !m.isMeshStandardMaterial || m.userData.done) continue; m.userData.done=true; m.roughness=1; m.metalness=0;
@@ -1698,6 +1839,6 @@ scene.traverse(o=>{ if (!o.isMesh) return; const ms=Array.isArray(o.material)?o.
 refreshUI();
 loadingEl.remove();
 requestAnimationFrame(frame);
-window.__a380 = {get composer(){return composer}, set composer(v){composer=v}, charcoalize, setGear, ac, AC, SVC, TUG, tasks, standGroup, setView, ROUTE, camera, controls, setRate(r){rate=r;}, get view(){return view}, set view(v){view=v}};
+window.__a380 = {get refl(){ return {u:reflUniforms, n:ALL_LIGHTS.length, wx:WX}; }, get composer(){return composer}, set composer(v){composer=v}, charcoalize, setGear, ac, AC, SVC, TUG, tasks, standGroup, setView, ROUTE, camera, controls, setRate(r){rate=r;}, get view(){return view}, set view(v){view=v}};
 })();
 </script>
