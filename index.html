@@ -241,6 +241,16 @@ renderer.setClearColor(0x080809, 1);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
 host.appendChild(renderer.domElement);
 
+/* Lights flagged with decay = 3 get true inverse-square falloff (I / r^2, softly windowed at their cutoff);
+   all other lights keep the engine's default taper. */
+THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin.replace(
+  'float punctualLightIntensityToIrradianceFactor( const in float lightDistance, const in float cutoffDistance, const in float decayExponent ) {',
+  `float punctualLightIntensityToIrradianceFactor( const in float lightDistance, const in float cutoffDistance, const in float decayExponent ) {
+  if ( decayExponent > 2.5 ) {
+    float f = 1.0 / max( lightDistance*lightDistance, 0.04 );
+    if ( cutoffDistance > 0.0 ) f *= pow2( saturate( 1.0 - pow4( lightDistance / cutoffDistance ) ) );
+    return f;
+  }`);
 const scene = new THREE.Scene();
 const FOG = new THREE.Color(0x0e0f11);
 const FOG_D = 0.00021;
@@ -1187,9 +1197,9 @@ function buildA380({gltf}){
   AC.spill=[mkGlow(V3(14.6,4.7,-6.6),11,0xfff0dc), mkGlow(V3(14.6,4.7,6.6),11,0xfff0dc)];
   AC.bounce=[mkGlow(V3(24,0.35,0),26,0xffe8cc), mkGlow(V3(38,0.35,0),22,0xffe8cc)];
   // beacons that actually light their surroundings: belly one washes the tarmac, crown pair tints the upper fuselage
-  const mkPt=(p,dist)=>{ const l=new THREE.PointLight(0xff2412,0,dist,2); l.position.copy(p); g.add(l); return l; };
-  AC.bcnLights=[{l:mkPt(V3(bot.x,bot.y-0.35,0),30), k:2.2}, {l:mkPt(V3(13.75,11.35,0),14), k:1.1}];
-  AC.logo=ST.map(p=>mkSpot(0xfff0dc,1.7,36,0.55,0.6,p,V3(-31,17,-p.z*0.1)));
+  const mkPt=(p,dist)=>{ const l=new THREE.PointLight(0xff2412,0,dist,3); l.position.copy(p); g.add(l); return l; };   // decay 3 = inverse square
+  AC.bcnLights=[{l:mkPt(V3(bot.x,bot.y-0.35,0),30), k:8}, {l:mkPt(V3(13.75,11.35,0),14), k:1.2}];
+  AC.logo=ST.map(p=>{ const s=mkSpot(0xfff0dc,6,40,0.55,0.6,p,V3(-31,17,-p.z*0.1)); s.decay=3; return s; });   // inverse square: bright at the fin root, fading up the fin
   const beamGeo=new THREE.ConeGeometry(16,170,24,1,true); beamGeo.translate(0,-85,0); beamGeo.rotateZ(Math.PI/2);
   const beamMat=new THREE.ShaderMaterial({transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide, uniforms:{uA:{value:0}},
     vertexShader:`varying float vT; void main(){ vT = clamp(position.x/170.0,0.0,1.0); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
