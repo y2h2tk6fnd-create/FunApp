@@ -882,6 +882,9 @@ function surf(s, y, side){            // point + outward normal on the real fuse
 }
 /* charcoal livery, computed per texel from the original 2048 px texture so it stays sharp:
    neutral paint -> graphite, coloured paint keeps its hue, painted seams -> thin light lines */
+/* per-pixel airfield-light glow on the aircraft: up to 32 nearby lights, each with true 1/r^2 falloff */
+const GLOW_N = 32;
+const GLOW = { uGlowP:{value:Array.from({length:GLOW_N},()=>new THREE.Vector3(0,-1e4,0))}, uGlowC:{value:Array.from({length:GLOW_N},()=>new THREE.Vector3())} };
 function charcoalize(m){
   m.onBeforeCompile = sh=>{ sh.fragmentShader = 'vec4 bsplineW(float v){ vec4 n=vec4(1.0,2.0,3.0,4.0)-v; vec4 q=n*n*n; float x=q.x, y=q.y-4.0*q.x, z=q.z-4.0*q.y+6.0*q.x; return vec4(x,y,z,6.0-x-y-z)/6.0; }\n' + sh.fragmentShader;
     sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
@@ -918,9 +921,26 @@ function charcoalize(m){
     vec3 colour = texelColor.rgb*0.62 + 0.03;
     vec3 base = mix(neutral, colour, wS);
     diffuseColor *= vec4(base, 1.0);
-  `); };
+  `);
+    sh.uniforms.uGlowP = GLOW.uGlowP; sh.uniforms.uGlowC = GLOW.uGlowC;
+    sh.fragmentShader = 'uniform vec3 uGlowP[' + GLOW_N + ']; uniform vec3 uGlowC[' + GLOW_N + '];\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', `
+    #include <lights_fragment_end>
+    {
+      vec3 gV = normalize(vViewPosition);
+      for (int i = 0; i < ${GLOW_N}; i++){
+        vec3 Lv = (viewMatrix * vec4(uGlowP[i], 1.0)).xyz + vViewPosition;   // surface -> light, view space
+        float r2 = max(dot(Lv, Lv), 0.25);
+        vec3 Ld = Lv * inversesqrt(r2);
+        float ndl = max(dot(normal, Ld), 0.0);
+        vec3 E = uGlowC[i] * (ndl / r2);                                     // irradiance: inverse square x cosine
+        reflectedLight.directDiffuse += E * material.diffuseColor;
+        vec3 H = normalize(Ld + gV);
+        float gl = 1.0 - roughnessFactor;
+        reflectedLight.directSpecular += E * pow(max(dot(normal, H), 0.0), mix(6.0, 120.0, gl)) * gl * 1.5;
+      }
+    }`); };
   m.extensions = Object.assign({}, m.extensions, {derivatives:true});
-  m.customProgramCacheKey = ()=>'charcoal-livery-8';
+  m.customProgramCacheKey = ()=>'charcoal-livery-9';
   m.needsUpdate = true;
 }
 function loadModel(){
@@ -1932,32 +1952,27 @@ applyWeather();
 
 /* runway / taxiway lights the aircraft is rolling over cast a faint coloured glow onto its belly:
    a small pool of point lights, re-assigned each frame to the nearest airfield lights */
-const UNDER = Array.from({length:3}, ()=>{ const l=new THREE.PointLight(0xffffff,0,26,2); scene.add(l); return l; });
-const _uc=new THREE.Color();
-// three zone lights (nose, mid, tail). Each is a smooth weighted blend of every airfield light near its
-// zone: position = weighted centre, colour = weighted mix, intensity = total weight. A continuous sum,
-// so the glow on the aircraft never pops as lights enter or leave range.
-const UNDER_ZONES=[26, 0, -24];
+// feed the GLOW uniforms: nearest airfield lights to the fuselage line, faded smoothly at the selection edge
+const _gcand=[];
 function updateUnderGlow(){
-  const P=AC.group.position;
-  if (P.y > 25 || !WX.glow){ for (const l of UNDER) l.intensity=0; return; }
-  const fx=Math.cos(ac.heading), fz=-Math.sin(ac.heading), R=24, p=AL.p, a=AL.col.array;
-  const fade=1-smooth(clamp(P.y/25,0,1));
-  UNDER.forEach((l,k)=>{
-    const cx=P.x+fx*UNDER_ZONES[k], cz=P.z+fz*UNDER_ZONES[k];
-    let W=0, X=0, Y=0, Z=0, r=0, g=0, b=0;
-    for (let i=0;i<AL.s.length;i++){
-      const dx=p[i*3]-cx, dz=p[i*3+2]-cz; if (Math.abs(dx)>R || Math.abs(dz)>R) continue;
-      const d=Math.sqrt(dx*dx+dz*dz); if (d>=R) continue;
-      const lum=a[i*3]+a[i*3+1]+a[i*3+2]; if (lum<0.05) continue;
-      const w=(1-smooth(d/R))*lum;
-      W+=w; X+=p[i*3]*w; Y+=p[i*3+1]*w; Z+=p[i*3+2]*w; r+=a[i*3]*w; g+=a[i*3+1]*w; b+=a[i*3+2]*w;
-    }
-    if (W<1e-4){ l.intensity=0; return; }
-    l.position.set(X/W, Y/W+0.25, Z/W);
-    const m=Math.max(r,g,b); l.color.setRGB(r/m, g/m, b/m);
-    l.intensity = Math.min(1.6, 0.16*W) * fade;
-  });
+  const P=AC.group.position, Pp=GLOW.uGlowP.value, Pc=GLOW.uGlowC.value;
+  const fade = WX.glow ? 1-smooth(clamp(P.y/30,0,1)) : 0;
+  if (fade<=0){ for (const c of Pc) c.set(0,0,0); return; }
+  const fx=Math.cos(ac.heading), fz=-Math.sin(ac.heading);
+  const ax=P.x-fx*40, az=P.z-fz*40, bx=P.x+fx*36, bz=P.z+fz*36, sx=bx-ax, sz=bz-az, sl=sx*sx+sz*sz;
+  const R=48, p=AL.p, a=AL.col.array; _gcand.length=0;
+  for (let i=0;i<AL.s.length;i++){
+    const x=p[i*3], z=p[i*3+2]; if (Math.abs(x-P.x)>R+40 || Math.abs(z-P.z)>R+40) continue;
+    const t=clamp(((x-ax)*sx+(z-az)*sz)/sl,0,1), dx=x-(ax+sx*t), dz=z-(az+sz*t), d=Math.sqrt(dx*dx+dz*dz);
+    if (d<R) _gcand.push([d,i]);
+  }
+  _gcand.sort((u,v)=>u[0]-v[0]);
+  const K=7*fade;   // source strength (luminous intensity scale); falloff happens per pixel as 1/r^2
+  for (let k=0;k<GLOW_N;k++){
+    const c=_gcand[k]; if (!c){ Pc[k].set(0,0,0); continue; }
+    const i=c[1], w=(1-smooth(c[0]/R))*K;
+    Pp[k].set(p[i*3], p[i*3+1]+0.15, p[i*3+2]); Pc[k].set(a[i*3]*w, a[i*3+1]*w, a[i*3+2]*w);
+  }
 }
 // shadows from the stand floodlights: aircraft, vehicles and bridges cast; apron/taxiway receive
 AC.group.traverse(o=>{ if (o.isMesh && !(o.userData&&o.userData.noEdge)) o.castShadow=true; });
@@ -1987,7 +2002,7 @@ applyWeather();
 refreshUI();
 loadingEl.remove();
 requestAnimationFrame(frame);
-window.__a380 = {UNDER, updateUnderGlow, mirrorRT, renderer, get wetMat(){ return wetMat; }, setDPR(v){ pendingDPR=v; }, getDPR(){ return DPR; }, AL, get refl(){ return {u:reflUniforms, n:ALL_LIGHTS.length, wx:WX}; }, get composer(){return composer}, set composer(v){composer=v}, charcoalize, setGear, ac, AC, SVC, TUG, tasks, standGroup, setView, ROUTE, camera, controls, setRate(r){rate=r;}, get view(){return view}, set view(v){view=v}};
+window.__a380 = {GLOW, updateUnderGlow, mirrorRT, renderer, get wetMat(){ return wetMat; }, setDPR(v){ pendingDPR=v; }, getDPR(){ return DPR; }, AL, get refl(){ return {u:reflUniforms, n:ALL_LIGHTS.length, wx:WX}; }, get composer(){return composer}, set composer(v){composer=v}, charcoalize, setGear, ac, AC, SVC, TUG, tasks, standGroup, setView, ROUTE, camera, controls, setRate(r){rate=r;}, get view(){return view}, set view(v){view=v}};
 })();
 </script>
 
