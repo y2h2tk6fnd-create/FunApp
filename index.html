@@ -1749,9 +1749,10 @@ function visuals(rdt){
   }
 }
 
-let frameNo=0, perfAcc=0, perfN=0, shadowDirty=true;
+let frameNo=0, perfAcc=0, perfN=0, shadowDirty=true, pendingDPR=0, perfCool=4, perfUp=false, perfLocked=false;
 function frame(){
   const rdt=Math.min(clock.getDelta(), 0.1);
+  if (pendingDPR){ DPR = pendingDPR; pendingDPR = 0; onResize(); mirrorRT.__drawn = false; shadowDirty = true; }
   update(rdt);
   frameNo++;
   if (frameNo % 2 === 0 || !mirrorRT.__drawn){ renderMirror(); mirrorRT.__drawn = true; }   // reflections refresh at half rate
@@ -1759,10 +1760,13 @@ function frame(){
   if (nearStand && (frameNo % 3 === 0 || shadowDirty)){ shadowDirty=false; renderer.shadowMap.needsUpdate = true; }
   if (composer){ renderEdges(); composer.render(); } else renderer.render(scene,camera);
   // adaptive resolution: hold ~50+ fps by trading pixel density
+  // (decision only; the resize itself is applied at the start of a frame, right before drawing)
   perfAcc += rdt; perfN++;
-  if (perfAcc > 1.5){ const fps = perfN/perfAcc; perfAcc=0; perfN=0;
-    const want = fps < 42 ? Math.max(0.75, DPR*0.85) : (fps > 57 ? Math.min(DPR_MAX, DPR*1.1) : DPR);
-    if (Math.abs(want-DPR) > 0.04){ DPR = want; onResize(); } }
+  if (perfAcc > 2.0){ const fps = perfN/perfAcc; perfAcc=0; perfN=0; perfCool -= 2;
+    if (perfCool <= 0){
+      if (fps < 40 && DPR > 0.76){ pendingDPR = Math.max(0.75, DPR*0.85); perfCool = 6; perfLocked = perfUp; }   // stepping down after a step up: settle here
+      else if (fps > 58 && !perfLocked && DPR < DPR_MAX-0.01){ pendingDPR = Math.min(DPR_MAX, DPR*1.1); perfCool = 10; perfUp = true; }
+    } }
   requestAnimationFrame(frame);
 }
 /* soft light pools: every airfield light washes the ground around it */
@@ -1936,7 +1940,7 @@ scene.traverse(o=>{ if (!o.isMesh) return; const ms=Array.isArray(o.material)?o.
 refreshUI();
 loadingEl.remove();
 requestAnimationFrame(frame);
-window.__a380 = {AL, get refl(){ return {u:reflUniforms, n:ALL_LIGHTS.length, wx:WX}; }, get composer(){return composer}, set composer(v){composer=v}, charcoalize, setGear, ac, AC, SVC, TUG, tasks, standGroup, setView, ROUTE, camera, controls, setRate(r){rate=r;}, get view(){return view}, set view(v){view=v}};
+window.__a380 = {setDPR(v){ pendingDPR=v; }, getDPR(){ return DPR; }, AL, get refl(){ return {u:reflUniforms, n:ALL_LIGHTS.length, wx:WX}; }, get composer(){return composer}, set composer(v){composer=v}, charcoalize, setGear, ac, AC, SVC, TUG, tasks, standGroup, setView, ROUTE, camera, controls, setRate(r){rate=r;}, get view(){return view}, set view(v){view=v}};
 })();
 </script>
 
