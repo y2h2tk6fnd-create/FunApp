@@ -1912,7 +1912,10 @@ const SPRAY = (()=>{
   return {pts, step};
 })();
 const PAVE_MATS=[GM.rwy, GM.shoulder, GM.twy, GM.apron].map(m=>({m, c:m.color.clone()}));
+let WET_ENV=null, GLOSS_MATS=[];
 function applyWeather(){
+  { const wet = WX.rain && !!WET_ENV;   // rain-soaked aircraft: glossy skin reflecting the lit airfield
+    for (const m of GLOSS_MATS){ m.envMap = wet ? WET_ENV : null; m.envMapIntensity = 1.1; m.roughness = wet ? 0.3 : 1; m.metalness = wet ? 0.12 : 0; m.needsUpdate = true; } }
   reflUniforms.uWet.value = WX.wet ? 1 : 0;
   for (const {m,c} of PAVE_MATS) m.color.copy(c).multiplyScalar(WX.wet ? 0.78 : 1);   // wet asphalt reads darker
   RAIN.lines.visible = WX.rain; SPRAY.pts.visible = WX.spray;
@@ -1946,6 +1949,19 @@ scene.traverse(o=>{ if (!o.isMesh) return; const ms=Array.isArray(o.material)?o.
     const c=m.color, l=0.2126*c.r+0.7152*c.g+0.0722*c.b;
     if (!m.map) c.setRGB(lerp(l,c.r,0.55),lerp(l,c.g,0.55),lerp(l,c.b,0.55)).multiplyScalar(0.62); else c.multiplyScalar(0.8);
     m.needsUpdate=true; } });
+/* environment for the wet-aircraft gloss: one 360-degree capture of the lit airfield, pre-filtered for rough reflections */
+try {
+  const cubeRT=new THREE.WebGLCubeRenderTarget(256,{generateMipmaps:true, minFilter:THREE.LinearMipmapLinearFilter});
+  const cubeCam=new THREE.CubeCamera(1, 60000, cubeRT); cubeCam.position.set(-1000, 30, 150); scene.add(cubeCam);
+  const hide=[AC.group, RAIN.lines, SPRAY.pts]; const vis=hide.map(o=>o.visible); hide.forEach(o=>o.visible=false);
+  const sc=LU.uScale.value; LU.uScale.value=256/2; const fog=scene.fog; scene.fog=null;
+  cubeCam.update(renderer, scene);
+  LU.uScale.value=sc; scene.fog=fog; hide.forEach((o,i)=>o.visible=vis[i]); scene.remove(cubeCam);
+  const pm=new THREE.PMREMGenerator(renderer); WET_ENV=pm.fromCubemap(cubeRT.texture).texture; pm.dispose();
+  const set=new Set(); AC.group.traverse(o=>{ if (o.isMesh && o.material && o.material.isMeshStandardMaterial && o.material.userData.keep) set.add(o.material); });
+  GLOSS_MATS=[...set];
+} catch(e){ console.warn('wet env capture failed', e); }
+applyWeather();
 refreshUI();
 loadingEl.remove();
 requestAnimationFrame(frame);
