@@ -337,10 +337,10 @@ function canvasTex(w,h,draw){ const c=document.createElement('canvas'); c.width=
    Point-light sprites (runway, nav, strobes…) — custom shader keeps
    lights visible at distance like real airfield lighting
    ========================================================= */
-const LU = { uScale:{value:1}, uFogD:{value:FOG_D} };
+const LU = { uScale:{value:1}, uFogD:{value:FOG_D}, uMirror:{value:0} };
 const lightVS = `
   attribute vec3 aColor; attribute float aSize; attribute vec4 aDir;
-  uniform float uScale, uMin, uMax, uFog, uFogD, uBias;
+  uniform float uScale, uMin, uMax, uFog, uFogD, uBias, uMirror;
   varying vec3 vColor; varying float vFog; varying float vGlare;
   void main(){
     vGlare = 0.0;
@@ -357,8 +357,10 @@ const lightVS = `
       beam = mix(0.35, 1.0, smoothstep(-0.2, 0.5, f)) + 0.7*on;
       s *= 1.0 + 1.6*on*on + 0.6*on;
       vGlare = on;
+      if (uMirror > 0.5) beam *= smoothstep(0.05, 0.6, f);   // reflected beam only toward where it points
     }
     gl_PointSize = clamp(s, uMin, aDir.w>0.0 ? uMax*1.6 : uMax);
+    if (uMirror > 0.5) gl_PointSize = clamp(s*0.5, uMin, 18.0);
     vColor = aColor * clamp(pow(s/uMin, 0.6), 0.22, 1.0) * beam;
     vFog = uFog > 0.5 ? 1.0 - exp(-uFogD*uFogD*d*d) : 0.0;
   }`;
@@ -376,7 +378,7 @@ const lightFS = `
   }`;
 function lightMaterial(min,max,fog){
   return new THREE.ShaderMaterial({
-    uniforms:{uScale:LU.uScale, uFogD:LU.uFogD, uMin:{value:min}, uMax:{value:max}, uFog:{value:fog?1:0}, uBias:{value:0}},
+    uniforms:{uScale:LU.uScale, uFogD:LU.uFogD, uMirror:LU.uMirror, uMin:{value:min}, uMax:{value:max}, uFog:{value:fog?1:0}, uBias:{value:0}},
     vertexShader:lightVS, fragmentShader:lightFS, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending
   });
 }
@@ -424,7 +426,7 @@ class Lights {
     sp.push(Math.sin(ph)*Math.cos(th)*50000, Math.cos(ph)*50000, Math.sin(ph)*Math.sin(th)*50000); }
   const sg=new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp,3));
   const stars=new THREE.Points(sg, new THREE.PointsMaterial({color:0xcfd8ff, size:1.6, sizeAttenuation:false, fog:false, transparent:true, opacity:.85, depthWrite:false}));
-  stars.renderOrder=-99; scene.add(stars);
+  stars.renderOrder=-99; stars.userData.noMirror=true; scene.add(stars);
 
   const moonTex = canvasTex(256,256,(x,w,h)=>{ const g=x.createRadialGradient(128,128,10,128,128,128); g.addColorStop(0,'rgba(255,250,235,1)'); g.addColorStop(.22,'rgba(240,236,220,1)'); g.addColorStop(.28,'rgba(170,190,255,.25)'); g.addColorStop(1,'rgba(120,140,220,0)'); x.fillStyle=g; x.fillRect(0,0,w,h); });
   const moon = new THREE.Sprite(new THREE.SpriteMaterial({map:moonTex, fog:false, depthWrite:false, transparent:true}));
@@ -583,7 +585,7 @@ function groundRect(x0,x1,z0,z1,mat,order,tile=24,y=0){
   }
   const tg=new THREE.BufferGeometry(); tg.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); tg.setAttribute('color',new THREE.Float32BufferAttribute(Cc,3)); tg.computeVertexNormals();
   const terrain=new THREE.Mesh(tg,new THREE.MeshStandardMaterial({vertexColors:true, flatShading:true, roughness:1, metalness:0})); terrain.material.userData.keep=true;
-  terrain.renderOrder=-60; scene.add(terrain);
+  terrain.renderOrder=-60; terrain.userData.noMirror=true; scene.add(terrain);
   const lg=new THREE.BufferGeometry(); lg.setAttribute('position',new THREE.Float32BufferAttribute(LP,3)); lg.setAttribute('color',new THREE.Float32BufferAttribute(LC,3));
   const wire=new THREE.LineSegments(lg,new THREE.LineBasicMaterial({vertexColors:true, transparent:true, opacity:0.55, depthWrite:false, fog:true}));
   wire.renderOrder=-55; scene.add(wire);
@@ -1708,7 +1710,7 @@ function visuals(rdt){
 function frame(){
   const rdt=Math.min(clock.getDelta(), 0.1);
   update(rdt);
-  if (composer){ renderEdges(); composer.render(); } else renderer.render(scene,camera);
+  renderMirror(); if (composer){ renderEdges(); composer.render(); } else renderer.render(scene,camera);
   requestAnimationFrame(frame);
 }
 /* soft light pools: every airfield light washes the ground around it */
@@ -1736,52 +1738,58 @@ const PAVE_GLSL = `
     return clamp(r+t+c+a, 0.0, 1.0);
   }`;
 var reflUniforms = { uWet:{value:0} };
-// each light gets a quad lying ON the pavement, running from its foot toward the viewer through the
-// mirror point; the pavement mask is evaluated per pixel, so nothing ever shows on grass or terrain
-const reflVS = `
-  attribute vec2 aCorner; attribute vec3 aColor; attribute float aSize;
-  uniform float uWet, uGain, uFogD;
-  varying vec2 vUV; varying vec2 vXZ; varying vec3 vColor; varying float vFog; varying float vPk;
-  void main(){
-    vec4 w = modelMatrix * vec4(position,1.0);
-    float h = max(w.y, 0.05);
-    vec2 foot = w.xz;
-    vec2 dc = cameraPosition.xz - foot; float dist = max(length(dc), 1.0);
-    vec2 toC = dc/dist; vec2 side = vec2(-toC.y, toC.x);
-    float camH = max(cameraPosition.y, 0.3);
-    float pk = dist * h/(camH+h);                       // distance from the foot to the mirror point
-    float len = clamp(pk*2.6 + 2.0, 2.5, min(dist*0.92, 240.0));
-    float wid = clamp(aSize*0.6 + dist*0.0045, 0.4, 3.4);
-    vec2 gp = foot + toC*len*aCorner.y + side*wid*aCorner.x;
-    vec4 mv = viewMatrix * vec4(gp.x, 0.045, gp.y, 1.0);
-    gl_Position = projectionMatrix * mv;
-    vUV = aCorner; vXZ = gp; vPk = clamp(pk/len, 0.03, 0.85);
-    vColor = aColor * uWet * uGain * (1.0 - smoothstep(30.0, 300.0, w.y));
-    float d = -mv.z; vFog = 1.0 - exp(-uFogD*uFogD*d*d);
-  }`;
-const reflFS = PAVE_GLSL + `
-  varying vec2 vUV; varying vec2 vXZ; varying vec3 vColor; varying float vFog; varying float vPk;
-  void main(){
-    if (dot(vColor,vColor) < 1e-6) discard;
-    float m = onPave(vXZ); if (m < 0.5) discard;
-    float v = vUV.y;
-    float prof = v < vPk ? smoothstep(0.0, vPk, v) : 1.0 - smoothstep(vPk, 1.0, v);
-    float a = (exp(-vUV.x*vUV.x*5.0) + 0.25*exp(-vUV.x*vUV.x*1.2)) * prof;
-    gl_FragColor = vec4(vColor * a * 1.7 * (1.0 - vFog*0.85), 1.0);
-  }`;
-function mkReflMat(gain){ return new THREE.ShaderMaterial({ uniforms:{uFogD:LU.uFogD, uWet:reflUniforms.uWet, uGain:{value:gain}},
-  vertexShader:reflVS, fragmentShader:reflFS, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending }); }
-const reflMat=mkReflMat(1), reflMatPlane=mkReflMat(0.3);
-for (const L of ALL_LIGHTS){ if (L.o.fog===false) continue;
-  const n=L.s.length, P=new Float32Array(n*12), Cn=new Float32Array(n*8), Sz=new Float32Array(n*4), I=[];
-  L.rcol=new Float32Array(n*12);
-  const crn=[[-1,0],[1,0],[1,1],[-1,1]];
-  for (let i=0;i<n;i++){ for (let k=0;k<4;k++){ const j=i*4+k; P[j*3]=L.p[i*3]; P[j*3+1]=L.p[i*3+1]; P[j*3+2]=L.p[i*3+2]; Cn[j*2]=crn[k][0]; Cn[j*2+1]=crn[k][1]; Sz[j]=L.s[i];
-      L.rcol[j*3]=L.col.array[i*3]; L.rcol[j*3+1]=L.col.array[i*3+1]; L.rcol[j*3+2]=L.col.array[i*3+2]; }
-    I.push(i*4,i*4+1,i*4+2, i*4,i*4+2,i*4+3); }
-  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(P,3)); g.setAttribute('aCorner',new THREE.BufferAttribute(Cn,2)); g.setAttribute('aSize',new THREE.BufferAttribute(Sz,1));
-  L.rcolAttr=new THREE.BufferAttribute(L.rcol,3); L.rcolAttr.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aColor',L.rcolAttr); g.setIndex(I);
-  const r=new THREE.Mesh(g, L===AC.lights ? reflMatPlane : reflMat); r.frustumCulled=false; r.renderOrder=-15; r.userData.noEdge=true; L.points.parent.add(r);
+/* Planar reflection: the scene's lights are rendered from a camera mirrored below the pavement, with every
+   solid object drawn black so it hides what's behind it. The wet pavement then shows that image, smeared
+   vertically the way a wet, slightly rough surface stretches reflections. */
+const mirrorRT = new THREE.WebGLRenderTarget(4,4,{minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter});
+const mirrorCam = new THREE.PerspectiveCamera();
+const mirrorTexMat = new THREE.Matrix4();
+const MIRROR_BLACK = new THREE.MeshBasicMaterial({color:0x000000, fog:false, side:THREE.DoubleSide});
+const wetMat = new THREE.ShaderMaterial({
+  transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+  uniforms:{ tM:{value:mirrorRT.texture}, uTex:{value:mirrorTexMat}, uWet:reflUniforms.uWet, uLen:{value:0.075} },
+  vertexShader:`varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
+  fragmentShader: PAVE_GLSL + `
+    uniform sampler2D tM; uniform mat4 uTex; uniform float uWet, uLen; varying vec3 vW;
+    void main(){
+      if (uWet < 0.5 || onPave(vW.xz) < 0.5) discard;
+      vec4 mp = uTex * vec4(vW, 1.0); vec2 uv = mp.xy / mp.w;
+      vec3 acc = vec3(0.0); float ws = 0.0;
+      for (int i=-20; i<=20; i++){ float t = float(i)/20.0; float w = exp(-t*t*3.5); acc += texture2D(tM, uv + vec2(0.0, t*uLen)).rgb * w; ws += w; }
+      acc += texture2D(tM, uv).rgb * 0.6;                 // a sharper core right at the mirror image
+      vec3 r = acc / ws * 3.2;
+      r = r / (1.0 + r*0.9);                              // highlight roll-off: bright, never blown out
+      gl_FragColor = vec4(r * 0.75, 1.0);
+    }`
+});
+{ const gpl=new THREE.PlaneGeometry(3300, 440); gpl.rotateX(-Math.PI/2);
+  const wet=new THREE.Mesh(gpl, wetMat); wet.position.set(-90, 0.04, 155); wet.renderOrder=-15; wet.frustumCulled=false; wet.userData.noEdge=true; wet.userData.noMirror=true; scene.add(wet); }
+const _md=new THREE.Vector3(), _mu=new THREE.Vector3(), _swap=[];
+function renderMirror(){
+  if (!reflUniforms.uWet.value) return;
+  const sz=renderer.getDrawingBufferSize(new THREE.Vector2()); const w=Math.max(4,Math.round(sz.x/2)), h=Math.max(4,Math.round(sz.y/2));
+  if (mirrorRT.width!==w || mirrorRT.height!==h) mirrorRT.setSize(w,h);
+  camera.updateMatrixWorld();
+  mirrorCam.copy(camera);
+  mirrorCam.position.set(camera.position.x, -camera.position.y, camera.position.z);
+  _md.set(0,0,-1).applyQuaternion(camera.quaternion); _md.y=-_md.y;
+  _mu.set(0,1,0).applyQuaternion(camera.quaternion); _mu.y=-_mu.y;
+  mirrorCam.up.copy(_mu); mirrorCam.lookAt(mirrorCam.position.clone().add(_md));
+  mirrorCam.updateMatrixWorld(); mirrorCam.projectionMatrix.copy(camera.projectionMatrix);
+  mirrorTexMat.set(0.5,0,0,0.5, 0,0.5,0,0.5, 0,0,0.5,0.5, 0,0,0,1).multiply(mirrorCam.projectionMatrix).multiply(mirrorCam.matrixWorldInverse);
+  // lights stay as they are; emissive panels (windows, signs, terminal glass) reflect; everything else is a black occluder
+  _swap.length=0;
+  scene.traverse(o=>{
+    if (!o.visible) return;
+    const ud=o.userData||{};
+    if (ud.noMirror || ud.noEdge || o.isLine || o.isSprite || (o.material && o.material.depthTest===false)){ _swap.push([o,'v']); o.visible=false; return; }
+    if (o.isMesh && !(o.material && o.material.isMeshBasicMaterial)){ _swap.push([o,o.material]); o.material=MIRROR_BLACK; }
+  });
+  LU.uMirror.value=1;
+  renderer.setRenderTarget(mirrorRT); renderer.setClearColor(0x000000,1); renderer.clear(); renderer.render(scene, mirrorCam);
+  renderer.setRenderTarget(null); renderer.setClearColor(0x080809,1);
+  LU.uMirror.value=0;
+  for (const [o,m] of _swap){ if (m==='v') o.visible=true; else o.material=m; }
 }
 
 // rain: streaks in a box that follows the camera, falling with a little wind
@@ -1802,7 +1810,7 @@ const RAIN = (()=>{
         vA = (1.0 - smoothstep(30.0, 80.0, -mv.z)) * smoothstep(1.0, 6.0, -mv.z);
         gl_Position = projectionMatrix*mv; }`,
     fragmentShader:`uniform float uA; varying float vA; void main(){ gl_FragColor = vec4(vec3(0.62,0.65,0.7)*vA*uA, 1.0); }` });
-  const lines=new THREE.LineSegments(g,m); lines.frustumCulled=false; lines.renderOrder=7; scene.add(lines);
+  const lines=new THREE.LineSegments(g,m); lines.frustumCulled=false; lines.renderOrder=7; lines.userData.noMirror=true; scene.add(lines);
   return {lines, m};
 })();
 
@@ -1818,7 +1826,7 @@ const SPRAY = (()=>{
         gl_PointSize = aLife<0.0 ? 0.0 : clamp(aSize*grow*uScale/d, 0.0, 260.0);
         vA = aLife<0.0 ? 0.0 : (1.0-aLife)*(1.0-aLife)*0.32*smoothstep(0.0,0.08,aLife) * exp(-uFogD*uFogD*d*d); }`,
     fragmentShader:`varying float vA; void main(){ vec2 c=gl_PointCoord-0.5; float a=exp(-dot(c,c)*9.0)*vA; if(a<0.004) discard; gl_FragColor=vec4(vec3(0.66,0.68,0.71), a); }` });
-  const pts=new THREE.Points(g,m); pts.frustumCulled=false; pts.renderOrder=6; scene.add(pts);
+  const pts=new THREE.Points(g,m); pts.frustumCulled=false; pts.renderOrder=6; pts.userData.noMirror=true; scene.add(pts);
   let head=0; const src=[V3(-2.8,0.4,-3.0),V3(-2.8,0.4,3.0),V3(1.6,0.4,-6.0),V3(1.6,0.4,6.0)], tmp=new THREE.Vector3(), fwd=new THREE.Vector3();
   function step(dt, emitRate){
     let n = emitRate*dt; const carry=n%1; n = Math.floor(n) + (Math.random()<carry?1:0);
