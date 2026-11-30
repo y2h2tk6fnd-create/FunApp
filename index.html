@@ -376,7 +376,13 @@ const lightVS = `
       if (uMirror > 0.5) beam *= smoothstep(0.05, 0.6, f);   // reflected beam only toward where it points
     }
     gl_PointSize = clamp(s, uMin, aDir.w>0.0 ? uMax*1.6 : uMax);
-    if (uMirror > 0.5) gl_PointSize = clamp(s*0.5, uMin, 18.0);
+    if (uMirror > 0.5){
+      // reflected image of a point light: its received energy falls off with the square of distance
+      // (sprite area ~ 1/d^2, with no minimum-size floor that would keep far lights artificially bright)
+      float ms = s*0.6;
+      gl_PointSize = clamp(ms, 1.5, 18.0);
+      vColor = aColor * beam * clamp(ms*ms/6.0, 0.0, 1.0);
+    }
     vColor = aColor * clamp(pow(s/uMin, 0.6), 0.22, 1.0) * beam;
     // occlusion: compare the light's depth with the scene depth (pre-pass) around its centre, so a
     // light under a tyre or behind any object loses its halo too, not just the pixels in front of it
@@ -1760,7 +1766,7 @@ function frame(){
   if (pendingDPR){ DPR = pendingDPR; pendingDPR = 0; onResize(); mirrorRT.__drawn = false; shadowDirty = true; }
   update(rdt);
   frameNo++;
-  if (frameNo % 2 === 0 || !mirrorRT.__drawn){ renderMirror(); mirrorRT.__drawn = true; }   // reflections refresh at half rate
+  renderMirror();   // every frame: the mirror image must match the current camera exactly
   const nearStand = Math.abs(AC.group.position.x-STAND.x) < 260 && Math.abs(AC.group.position.z-STAND.z) < 260;
   if (nearStand && (frameNo % 3 === 0 || shadowDirty)){ shadowDirty=false; renderer.shadowMap.needsUpdate = true; }
   if (composer){ renderEdges(); composer.render(); } else renderer.render(scene,camera);
@@ -1829,7 +1835,7 @@ const wetMat = new THREE.ShaderMaterial({
 const _md=new THREE.Vector3(), _mu=new THREE.Vector3(), _swap=[], _blend=new Map();
 function renderMirror(){
   if (!reflUniforms.uWet.value) return;
-  const sz=renderer.getDrawingBufferSize(new THREE.Vector2()); const w=Math.max(4,Math.round(sz.x/2.5)), h=Math.max(4,Math.round(sz.y/2.5));
+  const sz=renderer.getDrawingBufferSize(new THREE.Vector2()); const w=Math.max(4,Math.round(sz.x/2)), h=Math.max(4,Math.round(sz.y/2));
   if (mirrorRT.width!==w || mirrorRT.height!==h) mirrorRT.setSize(w,h);
   camera.updateMatrixWorld();
   mirrorCam.copy(camera);
