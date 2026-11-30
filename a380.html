@@ -1810,14 +1810,15 @@ const wetMat = new THREE.ShaderMaterial({
       vec3 acc = vec3(0.0); float ws = 0.0;
       for (int i=-10; i<=10; i++){ float t = float(i)/10.0; float w = exp(-t*t*3.5); acc += texture2D(tM, uv + vec2(0.0, t*uLen)).rgb * w; ws += w; }
       acc += texture2D(tM, uv).rgb * 0.6;                 // a sharper core right at the mirror image
+      float occ = texture2D(tM, uv).a;                     // this pavement point reflects a solid object: no light leaks in
       vec3 r = acc / ws * 3.2;
       r = r / (1.0 + r*0.9);                              // highlight roll-off: bright, never blown out
-      gl_FragColor = vec4(r * 0.75, 1.0);
+      gl_FragColor = vec4(r * 0.75 * (1.0 - occ), 1.0);
     }`
 });
 { const gpl=new THREE.PlaneGeometry(3300, 440); gpl.rotateX(-Math.PI/2);
   const wet=new THREE.Mesh(gpl, wetMat); wet.position.set(-90, 0.04, 155); wet.renderOrder=-15; wet.frustumCulled=false; wet.userData.noEdge=true; wet.userData.noMirror=true; scene.add(wet); }
-const _md=new THREE.Vector3(), _mu=new THREE.Vector3(), _swap=[];
+const _md=new THREE.Vector3(), _mu=new THREE.Vector3(), _swap=[], _blend=new Map();
 function renderMirror(){
   if (!reflUniforms.uWet.value) return;
   const sz=renderer.getDrawingBufferSize(new THREE.Vector2()); const w=Math.max(4,Math.round(sz.x/2.5)), h=Math.max(4,Math.round(sz.y/2.5));
@@ -1838,10 +1839,15 @@ function renderMirror(){
     if (ud.noMirror || ud.noEdge || o.isLine || o.isSprite || (o.material && o.material.depthTest===false)){ _swap.push([o,'v']); o.visible=false; return; }
     if (o.isMesh && !(o.material && o.material.isMeshBasicMaterial)){ _swap.push([o,o.material]); o.material=MIRROR_BLACK; }
   });
+  _blend.clear();
+  scene.traverse(o=>{ if (!o.visible) return; const m=o.material; if (!m || m===MIRROR_BLACK || _blend.has(m)) return;
+    if (o.isPoints || (o.isMesh && m.isMeshBasicMaterial)){ _blend.set(m,[m.blending,m.blendSrc,m.blendDst,m.blendSrcAlpha,m.blendDstAlpha,m.transparent]);
+      m.blending=THREE.CustomBlending; m.blendSrc=THREE.OneFactor; m.blendDst=THREE.OneFactor; m.blendSrcAlpha=THREE.ZeroFactor; m.blendDstAlpha= o.isPoints ? THREE.OneFactor : THREE.ZeroFactor; m.transparent=true; } });   // lit panels clear the occluder mask: they reflect
   LU.uMirror.value=1;
-  renderer.setRenderTarget(mirrorRT); renderer.setClearColor(0x000000,1); renderer.clear(); renderer.render(scene, mirrorCam);
+  renderer.setRenderTarget(mirrorRT); renderer.setClearColor(0x000000,0); renderer.clear(); renderer.render(scene, mirrorCam);
   renderer.setRenderTarget(null); renderer.setClearColor(0x080809,1);
   LU.uMirror.value=0;
+  for (const [m,b] of _blend){ [m.blending,m.blendSrc,m.blendDst,m.blendSrcAlpha,m.blendDstAlpha,m.transparent]=b; }
   for (const [o,m] of _swap){ if (m==='v') o.visible=true; else o.material=m; }
 }
 
@@ -1937,6 +1943,6 @@ scene.traverse(o=>{ if (!o.isMesh) return; const ms=Array.isArray(o.material)?o.
 refreshUI();
 loadingEl.remove();
 requestAnimationFrame(frame);
-window.__a380 = {setDPR(v){ pendingDPR=v; }, getDPR(){ return DPR; }, AL, get refl(){ return {u:reflUniforms, n:ALL_LIGHTS.length, wx:WX}; }, get composer(){return composer}, set composer(v){composer=v}, charcoalize, setGear, ac, AC, SVC, TUG, tasks, standGroup, setView, ROUTE, camera, controls, setRate(r){rate=r;}, get view(){return view}, set view(v){view=v}};
+window.__a380 = {mirrorRT, renderer, get wetMat(){ return wetMat; }, setDPR(v){ pendingDPR=v; }, getDPR(){ return DPR; }, AL, get refl(){ return {u:reflUniforms, n:ALL_LIGHTS.length, wx:WX}; }, get composer(){return composer}, set composer(v){composer=v}, charcoalize, setGear, ac, AC, SVC, TUG, tasks, standGroup, setView, ROUTE, camera, controls, setRate(r){rate=r;}, get view(){return view}, set view(v){view=v}};
 })();
 </script>
