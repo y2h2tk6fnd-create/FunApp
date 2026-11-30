@@ -143,6 +143,10 @@ body.clean .bar, body.clean .panel, body.clean .brand{display:none}
   <label class="tg"><input type="checkbox" id="s-wet" checked> <span>Wet runway reflections</span></label>
   <label class="tg"><input type="checkbox" id="s-rain" checked> <span>Rain</span></label>
   <label class="tg"><input type="checkbox" id="s-spray" checked> <span>Spray from the landing gear</span></label>
+  <h3 style="margin-top:12px">Lighting</h3>
+  <label class="tg"><input type="checkbox" id="s-glow" checked> <span>Runway lights glow onto the aircraft</span></label>
+  <h3 style="margin-top:12px">Performance</h3>
+  <label class="tg"><input type="checkbox" id="s-autores" checked> <span>Lower resolution automatically when frames drop</span></label>
 </section>
 <section class="ui panel" id="credits" hidden>
   <h3>Credits</h3>
@@ -1580,9 +1584,10 @@ B('b-hide').onclick=()=>{ const h=document.body.classList.toggle('clean'); B('b-
 B('b-check').onclick=controlsCheck;
 const PANELS=[['b-key','key'],['b-credits','credits'],['b-settings','settings']];
 for (const [bid,pid] of PANELS) B(bid).onclick=()=>{ const open=B(pid).hidden; for (const [b2,p2] of PANELS){ B(p2).hidden = !(open && p2===pid); B(b2).setAttribute('aria-pressed', String(open && p2===pid)); } };
-const WX={wet:true, rain:true, spray:true};
+const WX={wet:true, rain:true, spray:true, glow:true, autores:true};
 try { Object.assign(WX, JSON.parse(localStorage.getItem('a380-weather')||'{}')); } catch(e){}
-for (const k of ['wet','rain','spray']){ const el=B('s-'+k); el.checked=!!WX[k]; el.onchange=()=>{ WX[k]=el.checked; try{ localStorage.setItem('a380-weather', JSON.stringify(WX)); }catch(e){} applyWeather(); }; }
+for (const k of ['wet','rain','spray','glow','autores']){ const el=B('s-'+k); el.checked=!!WX[k]; el.onchange=()=>{ WX[k]=el.checked; try{ localStorage.setItem('a380-weather', JSON.stringify(WX)); }catch(e){} applyWeather();
+    if (k==='autores' && !el.checked && DPR < DPR_MAX-0.01){ pendingDPR = DPR_MAX; perfLocked=false; perfUp=false; } }; }
 
 /* ---------- cameras ---------- */
 let view='chase'; const lastPlane=new THREE.Vector3().copy(AC.group.position);
@@ -1763,7 +1768,7 @@ function frame(){
   // (decision only; the resize itself is applied at the start of a frame, right before drawing)
   perfAcc += rdt; perfN++;
   if (perfAcc > 2.0){ const fps = perfN/perfAcc; perfAcc=0; perfN=0; perfCool -= 2;
-    if (perfCool <= 0){
+    if (perfCool <= 0 && WX.autores){
       if (fps < 40 && DPR > 0.76){ pendingDPR = Math.max(0.75, DPR*0.85); perfCool = 6; perfLocked = perfUp; }   // stepping down after a step up: settle here
       else if (fps > 58 && !perfLocked && DPR < DPR_MAX-0.01){ pendingDPR = Math.min(DPR_MAX, DPR*1.1); perfCool = 10; perfUp = true; }
     } }
@@ -1916,7 +1921,7 @@ const UNDER = Array.from({length:3}, ()=>{ const l=new THREE.PointLight(0xffffff
 const _uc=new THREE.Color();
 function updateUnderGlow(){
   const P=AC.group.position;
-  if (P.y > 25){ for (const l of UNDER) l.intensity=0; return; }
+  if (P.y > 25 || !WX.glow){ for (const l of UNDER) l.intensity=0; return; }
   const best=[]; const a=AL.col.array, p=AL.p;
   for (let i=0;i<AL.s.length;i++){ const dx=p[i*3]-P.x, dz=p[i*3+2]-P.z; if (Math.abs(dx)>42 || Math.abs(dz)>42) continue;
     const d2=dx*dx+dz*dz; if (d2>42*42) continue; best.push([d2,i]); }
