@@ -1629,6 +1629,71 @@ GATES.forEach(gx=>{ if (Math.abs(gx-STAND.x)<1) return; const zo=STAND.x-gx;
   buildBridge(SV(47,-13,5.6), {yaw:headingOf(-1,-0.36), L:14.5}, 'M1L', 'main', zo);
   buildBridge(SV(44,-27,8.6), {yaw:headingOf(-1,-0.22), L:16.5}, 'U1L', 'upper', zo); });
 
+/* --- marshaller: walks out from the arcade, guides the aircraft onto the stop line with lit wands, walks back --- */
+const MARSHAL=(()=>{
+  const HOME=V3(STAND.x-3, 0, 357.5), POST=V3(STAND.x, 0, 344.5);
+  const g=new THREE.Group(); g.position.copy(HOME); scene.add(g);
+  const dark=new THREE.MeshStandardMaterial({color:0x2a2d33, roughness:1}); dark.userData.keep=true;
+  const skin=new THREE.MeshStandardMaterial({color:0x8a7a6c, roughness:1}); skin.userData.keep=true;
+  const vest=new THREE.MeshStandardMaterial({color:0xd8f03a, roughness:1, emissive:0x1a1f02}); vest.userData.keep=true;
+  const strip=new THREE.MeshBasicMaterial({color:0xcfd3d8});
+  const wandM=new THREE.MeshBasicMaterial({color:0xff7a1a});
+  const mk=(geo,mat,x,y,z,par=g)=>{ const m=new THREE.Mesh(geo,mat); m.position.set(x,y,z); par.add(m); return m; };
+  // legs pivot at the hips
+  const legs=[-1,1].map(sd=>{ const hip=new THREE.Group(); hip.position.set(sd*0.1,0.9,0); g.add(hip);
+    mk(new THREE.BoxGeometry(0.15,0.86,0.17),dark,0,-0.43,0,hip); mk(new THREE.BoxGeometry(0.15,0.08,0.28),dark,0,-0.86,0.05,hip); return hip; });
+  mk(new THREE.BoxGeometry(0.4,0.58,0.22),dark,0,1.2,0);
+  mk(new THREE.BoxGeometry(0.43,0.5,0.25),vest,0,1.23,0);
+  for (const y of [1.1,1.3]) mk(new THREE.BoxGeometry(0.44,0.035,0.26),strip,0,y,0).userData.noEdge=true;
+  mk(new THREE.SphereGeometry(0.11,12,8),skin,0,1.62,0);
+  mk(new THREE.SphereGeometry(0.115,12,8,0,Math.PI*2,0,Math.PI*0.5),dark,0,1.64,0);                 // cap
+  for (const sd of [-1,1]) mk(new THREE.CylinderGeometry(0.045,0.045,0.04,10),dark,sd*0.115,1.62,0).rotation.z=Math.PI/2;   // ear defenders
+  // arms: shoulder -> elbow -> hand with a wand continuing the forearm
+  const wands=[];
+  const arms=[-1,1].map(sd=>{ const sh=new THREE.Group(); sh.position.set(sd*0.25,1.45,0); g.add(sh);
+    mk(new THREE.BoxGeometry(0.1,0.3,0.11),vest,0,-0.15,0,sh);
+    const el=new THREE.Group(); el.position.set(0,-0.3,0); sh.add(el);
+    mk(new THREE.BoxGeometry(0.09,0.28,0.1),dark,0,-0.14,0,el);
+    const w=mk(new THREE.CylinderGeometry(0.028,0.028,0.42,8),wandM,0,-0.48,0,el); w.userData.noEdge=true;
+    const wl=new Lights({min:1.4,max:16}); wl.add(0,-0.12,0,0xff7a1a,0.3); wl.build(w); wands.push({w,wl});
+    return {sh,el,sd}; });
+  const setWands=on=>wands.forEach(o=>{ o.w.material= on? wandM : dark; o.wl.points.visible=on; });
+  setWands(false);
+  // pose: shoulder abduction a (0 = hanging, 90 = out to the side, 180 = overhead), elbow fold e, both in the frontal plane
+  const pose=(a,e,fwd=0)=>arms.forEach(({sh,el,sd})=>{ sh.rotation.set(fwd,0,sd*a*D2R); el.rotation.set(0,0,sd*e*D2R); });
+  const P={a:8,e:10,f:0};
+  const ease=(k,t,dt)=>{ P[k]+= (t-P[k])*Math.min(1,dt*8); };
+  let state='home', t=0, hold=0;
+  const face=(dx,dz,dt)=>{ const target=Math.atan2(dx,dz); let d=target-g.rotation.y; d=Math.atan2(Math.sin(d),Math.cos(d)); g.rotation.y+=d*Math.min(1,dt*6); };
+  g.rotation.y=Math.PI;   // waits facing the apron
+  function walk(to,dt){ const dx=to.x-g.position.x, dz=to.z-g.position.z, d=Math.hypot(dx,dz);
+    const st=Math.min(d,1.45*dt); if (d>0.02){ g.position.x+=dx/d*st; g.position.z+=dz/d*st; face(dx,dz,dt); }
+    t+=dt; const sw=Math.sin(t*6.4)*0.45; legs[0].rotation.x=sw; legs[1].rotation.x=-sw;
+    ease('a',10,dt); ease('e',15,dt); ease('f',0,dt); arms[0].sh.rotation.x=-sw*0.6; arms[1].sh.rotation.x=sw*0.6;
+    arms.forEach(({sh,el,sd})=>{ sh.rotation.z=sd*P.a*D2R; el.rotation.z=sd*P.e*D2R; });
+    return d<0.05; }
+  function stand(dt){ legs.forEach(l=>l.rotation.x*= Math.max(0,1-dt*8)); }
+  function update(dt){
+    if (dt<=0) return;
+    const ap=AC.group.position, ph=ac.phase;
+    const inbound=(ph==='toGate'||ph==='rollout') && Math.hypot(ap.x-STAND.x, ap.z-STAND.z) < 300;
+    if (state==='home'){ stand(dt); face(0,-1,dt); ease('a',8,dt); ease('e',10,dt); pose(P.a,P.e); if (inbound){ state='out'; setWands(true); } return; }
+    if (state==='out'){ if (walk(POST,dt)){ state='signal'; t=0; } if (!inbound && ph!=='parked'){ state='back'; setWands(false); } return; }
+    if (state==='back'){ if (walk(HOME,dt)){ state='home'; } return; }
+    // signalling, facing the cockpit
+    stand(dt); face(0,-1,dt); t+=dt;
+    const rem=(Math.abs(ap.x-STAND.x)<6 && ap.z>215) ? STAND.z-ap.z : 999;
+    let a,e;
+    if (ph==='parked'){ a=160; e=62; hold+=dt; if (hold>4){ hold=0; state='back'; setWands(false); } }      // stop: wands crossed overhead
+    else if (!inbound){ state='back'; setWands(false); return; }
+    else if (rem>12){ a=88; e=95+38*Math.sin(t*5.2); }                                                   // come ahead: beckon
+    else if (rem>1.2){ a=38+14*Math.sin(t*4.5); e=8; }                                                   // slow down: patting, arms low
+    else { a=160; e=62; }                                                                                  // stop
+    ease('a',a,dt*1.6); ease('e',e,dt*1.6); pose(P.a,P.e);
+  }
+  return {g, update, get state(){ return state; }};
+})();
+
 /* --- towbarless tug --- */
 function buildTug(src){
   // "GameAsset - Airport Pushback" by Loïc ALIX (CC BY-NC 4.0): towbarless tug, cradle at the front (+X)
@@ -2016,6 +2081,7 @@ function update(rdt){
   if (ac.phase==='approach' && AC.group.position.x < -4600) ff=3;
   const total=Math.min(rdt,0.1)*rate*ff; const nSub=Math.max(1,Math.ceil(total/0.04));
   for (let i=0;i<nSub;i++) simStep(total/nSub);
+  MARSHAL.update(total);
   visuals(rdt);
 }
 function simStep(dt){
@@ -2470,7 +2536,7 @@ applyWeather();
 refreshUI();
 loadingEl.remove();
 requestAnimationFrame(frame);
-window.__a380 = {GLOW, updateUnderGlow, mirrorRT, renderer, get wetMat(){ return wetMat; }, setDPR(v){ pendingDPR=v; }, getDPR(){ return DPR; }, AL, get refl(){ return {u:reflUniforms, n:ALL_LIGHTS.length, wx:WX}; }, get composer(){return composer}, set composer(v){composer=v}, charcoalize, setGear, ac, AC, BRIDGES, SVC, TUG, tasks, standGroup, setView, ROUTE, camera, controls, setRate(r){rate=r;}, get view(){return view}, set view(v){view=v}};
+window.__a380 = {GLOW, updateUnderGlow, mirrorRT, renderer, get wetMat(){ return wetMat; }, setDPR(v){ pendingDPR=v; }, getDPR(){ return DPR; }, AL, get refl(){ return {u:reflUniforms, n:ALL_LIGHTS.length, wx:WX}; }, get composer(){return composer}, set composer(v){composer=v}, charcoalize, setGear, ac, AC, BRIDGES, MARSHAL, SVC, TUG, tasks, standGroup, setView, ROUTE, camera, controls, setRate(r){rate=r;}, get view(){return view}, set view(v){view=v}};
 })();
 </script>
 
