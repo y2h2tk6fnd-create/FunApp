@@ -765,8 +765,9 @@ const P2 = p => p.pts.filter((_,i)=>i%2===0).map(v=>[v.x,v.z]);
 yellow.strip([[-1560,200],[380,200]], 0.3);
 for (const r of [ROUTE.taxiOut, ROUTE.toGate, ROUTE.rollout]) yellow.strip(P2(r).filter(p=>Math.abs(p[1])>0.6 || Math.abs(p[0])>2000), 0.3);
 yellow.strip(P2(rounded(pts2([[-700,200],[-900,200],[-900,300]]),[0,50,0],2)), 0.3);
-yellow.strip([[-900,200],[-900,337]], 0.3);
-yellow.rect(-900, 334.7, 7, 0.45);                                // A380 stop line at nose position
+for (const gx of GATES){ yellow.strip([[gx,200],[gx,337]], 0.3); yellow.rect(gx, 334.7, 7, 0.45); }   // lead-in + A380 stop line, every stand
+for (const gx of GATES) if (Math.abs(gx-STAND.x)>1) for (const sd of [-1,1])                         // entry arcs from taxiway A
+  yellow.strip(P2(rounded(pts2([[gx+sd*60,200],[gx,200],[gx,260]]),[0,50,0],2)), 0.3);
 // holding position markings — pattern A (2 solid, 2 dashed)
 for (const x of CONNECTORS){
   for (const dz of [1.35, 0.75]) yellow.rect(x, HOLD_Z+dz, 23, 0.3);
@@ -796,11 +797,14 @@ for (const m of [GM.rwy, GM.shoulder, GM.twy, GM.apron, MK_W, MK_Y, ...(window._
     qb.strip([SLw(x0,z0),SLw(x1,z0),SLw(x1,z1),SLw(x0,z1),SLw(x0,z0)], w);
     for (let c=x0-z1+sp/2; c<x1-z0; c+=sp){ const za=Math.max(z0,x0-c), zb=Math.min(z1,x1-c); if (zb-za>0.3) qb.strip([SLw(za+c,za),SLw(zb+c,zb)], w); }
   }
-  // passenger boarding bridge manoeuvring area and head-of-stand no-parking area: yellow hatched
-  hatch(Y, 17, 49.6, -33, -5.5);
-  hatch(Y, 41.5, 49.6, -5.5, 9.5);
-  // equipment restraint line (red): GSE waits outside until the aircraft is parked
-  Rd.strip([SLw(49.6,-48),SLw(-46,-48),SLw(-46,48),SLw(49.6,48)], 0.3);
+  // per stand: passenger boarding bridge manoeuvring area and head-of-stand no-parking area (yellow hatched),
+  // equipment restraint line (red)
+  for (const gx of GATES){ const zo=STAND.x-gx; const S0=SLw;
+    const SL2=(xl,zl)=>S0(xl,zl+zo);
+    const hatchG=(x0,x1,z0,z1,sp=2.4,w=0.3)=>{ Y.strip([SL2(x0,z0),SL2(x1,z0),SL2(x1,z1),SL2(x0,z1),SL2(x0,z0)], w);
+      for (let c=x0-z1+sp/2; c<x1-z0; c+=sp){ const za=Math.max(z0,x0-c), zb=Math.min(z1,x1-c); if (zb-za>0.3) Y.strip([SL2(za+c,za),SL2(zb+c,zb)], w); } };
+    hatchG(17, 49.6, -33, -5.5); hatchG(41.5, 49.6, -5.5, 9.5);
+    Rd.strip([SL2(49.6,-42),SL2(-46,-42),SL2(-46,42),SL2(49.6,42)], 0.3); }
   // GSE staging boxes (white): catering and baggage train
   const box=(x0,x1,z0,z1)=>Wt.strip([SLw(x0,z0),SLw(x1,z0),SLw(x1,z1),SLw(x0,z1),SLw(x0,z0)],0.2);
   // airside service road behind the stands: white edge lines, dashed centre line
@@ -828,16 +832,18 @@ for (const m of [GM.rwy, GM.shoulder, GM.twy, GM.apron, MK_W, MK_Y, ...(window._
   for (const c of conn) paint('09-27', c, HOLD_Z+9.5, 9, 3.6, 0, '#ffffff', '#b52219');
 }
 
-// stand box markings + painted stand number
+// stand box markings + painted stand number, every gate
 {
-  const t = canvasTex(512,256,(x,w,h)=>{ x.clearRect(0,0,w,h); x.fillStyle='#f2bb12'; x.font='700 200px Arial, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.save(); x.translate(w/2,h/2); x.scale(0.8,1); x.fillText('3C',0,10); x.restore(); });
-  const m = new THREE.MeshStandardMaterial({map:t, alphaTest:0.4, color:0xf2bb12, emissive:0x3a2a02, emissiveMap:t, depthWrite:false, depthTest:false});
-  const g = new THREE.PlaneGeometry(8,4); g.rotateX(-Math.PI/2); g.rotateY(Math.PI);
-  const mesh=new THREE.Mesh(g,m); mesh.position.set(-900, 0.06, 227); mesh.renderOrder=-29; scene.add(mesh);
+  const NAMES=['3A','3B','3C','3D','3E','3F'];
   const a = canvasTex(512,128,(x,w,h)=>{ x.clearRect(0,0,w,h); x.fillStyle='#f2bb12'; x.font='700 100px Arial, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('A388',w/2,h/2+6); });
   const am = new THREE.MeshStandardMaterial({map:a, alphaTest:0.4, color:0xf2bb12, emissive:0x3a2a02, emissiveMap:a, depthWrite:false, depthTest:false});
   const ag = new THREE.PlaneGeometry(6,1.5); ag.rotateX(-Math.PI/2); ag.rotateY(Math.PI);
-  const amesh = new THREE.Mesh(ag,am); amesh.position.set(-905.5,0.06,336.2); amesh.renderOrder=-29; scene.add(amesh);
+  const g = new THREE.PlaneGeometry(8,4); g.rotateX(-Math.PI/2); g.rotateY(Math.PI);
+  GATES.forEach((gx,gi)=>{
+    const t = canvasTex(512,256,(x,w,h)=>{ x.clearRect(0,0,w,h); x.fillStyle='#f2bb12'; x.font='700 200px Arial, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.save(); x.translate(w/2,h/2); x.scale(0.8,1); x.fillText(NAMES[gi],0,10); x.restore(); });
+    const m = new THREE.MeshStandardMaterial({map:t, alphaTest:0.4, color:0xf2bb12, emissive:0x3a2a02, emissiveMap:t, depthWrite:false, depthTest:false});
+    const mesh=new THREE.Mesh(g,m); mesh.position.set(gx, 0.06, 227); mesh.renderOrder=-29; scene.add(mesh);
+    const amesh = new THREE.Mesh(ag,am); amesh.position.set(gx-5.5,0.06,336.2); amesh.renderOrder=-29; scene.add(amesh); });
 }
 
 /* ---------- Airfield lighting ---------- */
@@ -861,7 +867,7 @@ for (let d=30; d<=270; d+=30) for (const sd of [-1,1]) for (const k of [0,1.5,3]
 // taxiway: blue edges along A, green centreline along routes, green/yellow lead-on inside runway strip
 const corners = [[-1470,200],[-1470,0],[-1200,0],[-1200,200],[-900,200],[300,0],[300,200]];
 const nearCorner = (x,z,r) => corners.some(c=>Math.hypot(c[0]-x,c[1]-z)<r);
-for (let x=-1560; x<=380; x+=30) for (const sd of [-1,1]) if (!nearCorner(x,200,46) && !(Math.abs(x+900)<20 && sd>0)) AL.add(x,0.35,200+sd*13.2,C.blue,1.0);
+for (let x=-1560; x<=380; x+=30) for (const sd of [-1,1]) if (!nearCorner(x,200,46) && !(GATES.some(g=>Math.abs(x-g)<20) && sd>0)) AL.add(x,0.35,200+sd*13.2,C.blue,1.0);
 for (const x of CONNECTORS) for (let z=40; z<=165; z+=30) for (const sd of [-1,1]) AL.add(x+sd*13.2,0.35,z,C.blue,1.0);
 { const seen=new Set();
   const addCL=(path)=>{ for(let d=0; d<path.len; d+=15){ path.at(d,_P); if (Math.abs(_P.z)<2 && _P.x>-1380 && _P.x<240) continue; const key=Math.round(_P.x/7)+','+Math.round(_P.z/7); if(seen.has(key)) continue; seen.add(key);
@@ -1513,10 +1519,10 @@ function bridgeSpots(g, len, h, w, x0=0){
   for (let i=0;i<n;i++){ const x=x0+(i+0.5-n/2)*len/n;
     for (const zz of [-0.6,0.6]){ const d=new THREE.Mesh(discG,SPOT_DISC_M); d.rotation.x=Math.PI/2; d.position.set(x,h-0.12,zz*(w/2-0.3)); d.userData.noEdge=true; g.add(d); } }
 }
-function buildBridge(pivot, stow, doorKey, name){
+function buildBridge(pivot, stow, doorKey, name, zOff=0){
   // Geneva-style apron-drive bridge: round rotunda on a single column, raised fixed link back to the pier with a
   // service stair, telescoping tunnels with open Warren-truss side walls, round-nosed cab, A-frame drive leg
-  const root=new THREE.Group(); standGroup.add(root);
+  const root=new THREE.Group(); root.position.z=zOff; standGroup.add(root);
   const bM=new THREE.MeshStandardMaterial({color:0x5b6068, roughness:1, metalness:0}); bM.userData.keep=true;
   const dM=new THREE.MeshStandardMaterial({color:0x3a3e44, roughness:1, metalness:0}); dM.userData.keep=true;
   const SL_REP=1;
@@ -1534,16 +1540,19 @@ function buildBridge(pivot, stow, doorKey, name){
   const foot=cyl(0.9,0.9,0.2,dM,16); foot.position.set(pivot.x,0.1,pivot.z); root.add(foot);
   // fixed link from the rotunda back to the pier deck (+x_l), on one column, with a service stair beside it
   { const x0=pivot.x+1.6, x1=56.0, L=x1-x0, y0=pivot.y, y1=6.0, mid=(x0+x1)/2;
-    const lk=new THREE.Group(); lk.position.set(mid,(y0+y1)/2,pivot.z); lk.rotation.z=Math.atan2(y1-y0,L); root.add(lk);
-    const len=Math.hypot(L,y1-y0);
-    const fl=box(len,0.3,2.9,bM); fl.position.y=0.15; lk.add(fl);
-    const rf=box(len,0.25,3.1,dM); rf.position.y=3.0; lk.add(rf);
-    for (const zz of [-1.45,1.45]){ const sd=new THREE.Mesh(new THREE.PlaneGeometry(len,2.7), sideM); sd.position.set(0,1.6,zz); lk.add(sd);
-      const gz=new THREE.Mesh(new THREE.PlaneGeometry(len,2.4), glazM); gz.position.set(0,1.6,zz*0.97); gz.userData.noEdge=true; lk.add(gz); }
-    bridgeSpots(lk, len, 3.0, 2.9);
-    { const py=y0+(y1-y0)*((53.6-x0)/L); const pf=new THREE.Group(); pf.position.set(53.6,py,pivot.z); pf.rotation.z=Math.atan2(y1-y0,L); root.add(pf);
-      for (const zz of [-1.75,1.75]){ const jb=box(1.8,3.7,0.5,dM); jb.position.set(0,1.6,zz); pf.add(jb); }
-      const hd=box(1.8,0.6,4.0,dM); hd.position.set(0,3.4,0); pf.add(hd); const sl=box(1.8,0.35,4.0,dM); sl.position.set(0,-0.05,0); pf.add(sl); }
+    // sheared (not rotated) so both ends stay vertical: square to the rotunda drum and to the pier portal
+    const sk=(y1-y0)/L, lk=new THREE.Group(); lk.matrixAutoUpdate=false; root.add(lk);
+    lk.matrix.set(1,0,0,mid, sk,1,0,(y0+y1)/2, 0,0,1,pivot.z, 0,0,0,1);
+    const fl=box(L,0.3,2.9,bM); fl.position.y=0.15; lk.add(fl);
+    const rf=box(L,0.25,3.1,dM); rf.position.y=3.0; lk.add(rf);
+    for (const zz of [-1.45,1.45]){ const sd=new THREE.Mesh(new THREE.PlaneGeometry(L,2.7), sideM); sd.position.set(0,1.6,zz); lk.add(sd);
+      const gz=new THREE.Mesh(new THREE.PlaneGeometry(L,2.4), glazM); gz.position.set(0,1.6,zz*0.97); gz.userData.noEdge=true; lk.add(gz); }
+    bridgeSpots(lk, L, 3.0, 2.9);
+    { const py=y0+(y1-y0)*((53.6-x0)/L); const pf=new THREE.Group(); pf.position.set(53.6,py,pivot.z); root.add(pf);
+      for (const zz of [-1.75,1.75]){ const jb=box(1.8,3.9,0.5,dM); jb.position.set(0,1.6,zz); pf.add(jb); }
+      const hd=box(1.8,0.6,4.0,dM); hd.position.set(0,3.5,0); pf.add(hd); const sl=box(1.8,0.45,4.0,dM); sl.position.set(0,-0.1,0); pf.add(sl); }
+    // collar where the link enters the drum
+    { const cl=box(0.6,3.5,3.4,dM); cl.position.set(x0+0.6,y0+1.55,pivot.z); root.add(cl); }
     const lc=cyl(0.32,0.38,(y0+y1)/2,dM,12); lc.position.set(mid,(y0+y1)/4,pivot.z); root.add(lc);
     // service stair tower beside the rotunda: four posts, switchback flights with rails, landings each half level
     { const tx=pivot.x+1.2, tz=pivot.z-3.9, h=pivot.y, TW=4.2, TD=2.6, n=Math.max(2,Math.round(h/2.8)), dh=h/n;
@@ -1583,7 +1592,7 @@ function buildBridge(pivot, stow, doorKey, name){
   const post1=leg1, post2=leg2;
   const axle=box(0.6,0.45,2.0,dM); axle.position.y=0.75; col.add(axle);
   for (const z of [-0.85,0.85]){ const tg=new THREE.CylinderGeometry(0.55,0.55,0.45,16); tg.rotateX(Math.PI/2); const w=new THREE.Mesh(tg,M.tyre); w.position.set(0,0.55,z); col.add(w); }
-  const bl=vehLights(cab,[[0,3.45,0,0xff1a10,0.4]]);
+  const bl=zOff? null : vehLights(cab,[[0,3.45,0,0xff1a10,0.4]]);
   // docked geometry from the door
   const door=AC.doors[doorKey]; const c=door.center; const nh=V3(c.n.x,0,c.n.z).normalize();
   const contact=V3(c.pos.x, door.sill, c.pos.z).addScaledVector(nh,0.15);
@@ -1607,6 +1616,10 @@ function buildBridge(pivot, stow, doorKey, name){
 }
 const BRIDGES=[ buildBridge(SV(47,-13,5.6), {yaw:headingOf(-1,-0.36), L:14.5}, 'M1L', 'main'),
                 buildBridge(SV(44,-27,8.6), {yaw:headingOf(-1,-0.22), L:16.5}, 'U1L', 'upper') ];
+// identical parked bridge pairs at the other five gates (stand-local z offset = STAND.x - gate x)
+GATES.forEach(gx=>{ if (Math.abs(gx-STAND.x)<1) return; const zo=STAND.x-gx;
+  buildBridge(SV(47,-13,5.6), {yaw:headingOf(-1,-0.36), L:14.5}, 'M1L', 'main', zo);
+  buildBridge(SV(44,-27,8.6), {yaw:headingOf(-1,-0.22), L:16.5}, 'U1L', 'upper', zo); });
 
 /* --- towbarless tug --- */
 function buildTug(src){
