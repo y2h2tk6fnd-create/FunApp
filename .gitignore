@@ -1,0 +1,2 @@
+# local copies of the macOS build (too large for git; rebuild with mac/build.sh)
+*-mac-arm64.zip
