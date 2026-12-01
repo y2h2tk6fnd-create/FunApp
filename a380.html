@@ -145,6 +145,14 @@ body.clean .fig{display:none}
   <label class="tg"><input type="checkbox" id="s-glow" checked> <span>Runway lights glow onto the aircraft</span></label>
   <h3 style="margin-top:12px">Performance</h3>
   <label class="tg"><input type="checkbox" id="s-autores" checked> <span>Lower resolution automatically when frames drop</span></label>
+  <h3 style="margin-top:12px">Diagnostics (temporary)</h3>
+  <label class="tg"><input type="checkbox" id="d-pools" checked> <span>Light pools on the ground</span></label>
+  <label class="tg"><input type="checkbox" id="d-shadow" checked> <span>Floodlight shadows</span></label>
+  <label class="tg"><input type="checkbox" id="d-flood" checked> <span>Floodlight spotlights</span></label>
+  <label class="tg"><input type="checkbox" id="d-sprites" checked> <span>Light dots (all point lights)</span></label>
+  <label class="tg"><input type="checkbox" id="d-bloom" checked> <span>Glow (bloom)</span></label>
+  <label class="tg"><input type="checkbox" id="d-edges" checked> <span>White outlines</span></label>
+  <label class="tg"><input type="checkbox" id="d-tex" checked> <span>Apron texture</span></label>
 </section>
 <section class="ui panel" id="credits" hidden>
   <h3>Credits</h3>
@@ -1046,7 +1054,7 @@ APRON.build(scene);
 const towerTop = new Lights({min:2,max:30}); const TOWER_RED = towerTop.add(-470,71.2,470,0xff2a1a,1.6); towerTop.build(scene);
 for (const [x,z,tx,tz] of [[MASTS[2][0],343,-905,300],[MASTS[3][0],343,-882,300]]){   // the two masts flanking stand 21 cast shadows
   const s=new THREE.SpotLight(0xffe7c8, 0.5, 300, 0.8, 0.7, 1); s.position.set(x,30,z); s.target.position.set(tx,0,tz); scene.add(s, s.target);
-  s.castShadow=true; s.shadow.mapSize.set(1024,1024); s.shadow.camera.near=8; s.shadow.camera.far=160; s.shadow.bias=-0.0008; s.shadow.radius=4;
+  s.castShadow=true; s.shadow.mapSize.set(1024,1024); s.shadow.camera.near=8; s.shadow.camera.far=160; s.shadow.bias=-0.0008; s.shadow.radius=4; (window.__FLOODS=window.__FLOODS||[]).push(s);
 }
 
 /* =========================================================
@@ -2014,6 +2022,17 @@ function frame(){
   const im=new THREE.InstancedMesh(pg, pm, items.length), dm=new THREE.Object3D(), col=new THREE.Color();
   items.forEach(([x,z,c,r,k],i)=>{ dm.position.set(x,0.06,z); dm.scale.set(r*2,1,r*2); dm.updateMatrix(); im.setMatrixAt(i,dm.matrix); col.copy(c).multiplyScalar(k); im.setColorAt(i,col); });
   im.frustumCulled=false; im.renderOrder=-20; im.userData.noEdge=true; scene.add(im);
+  // temporary diagnostics: switch individual effects off to isolate a rendering artifact
+  const DG={
+    pools:v=>{ im.visible=v; },
+    shadow:v=>{ for (const f of window.__FLOODS) f.castShadow=v; shadowDirty=true; },
+    flood:v=>{ for (const f of window.__FLOODS) f.visible=v; },
+    sprites:v=>{ for (const L of ALL_LIGHTS) L.points.visible=v; },
+    bloom:v=>{ if (bloom) bloom.enabled=v; },
+    edges:v=>{ if (edgePass) edgePass.enabled=v; },
+    tex:v=>{ GM.apron.map = v ? T_CONC : null; GM.apron.needsUpdate=true; },
+  };
+  for (const k in DG){ const el=B('d-'+k); el.onchange=()=>DG[k](el.checked); }
 }
 /* =========================================================
    WEATHER: wet-pavement light reflections, rain, gear spray
