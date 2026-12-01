@@ -1986,7 +1986,9 @@ function frame(){
   frameNo++;
   if (!PADMODE) renderMirror();   // every frame: the mirror image must match the current camera exactly
   const nearStand = PADMODE || (Math.abs(AC.group.position.x-STAND.x) < 260 && Math.abs(AC.group.position.z-STAND.z) < 260);
-  if (nearStand && (frameNo % 3 === 0 || shadowDirty)){ shadowDirty=false; renderer.shadowMap.needsUpdate = true; }
+  // always render shadow maps once (and when flagged) so they never hold uninitialised GPU memory;
+  // afterwards refresh them only while something near the stand can move
+  if (shadowDirty || (nearStand && frameNo % 3 === 0)){ shadowDirty=false; renderer.shadowMap.needsUpdate = true; }
   if (PADMODE) padSwapIn();
   if (composer){ renderEdges(); composer.render(); } else renderer.render(scene,camera);
   if (PADMODE) padSwapOut();
