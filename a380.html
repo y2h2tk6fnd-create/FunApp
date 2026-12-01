@@ -1488,6 +1488,18 @@ function vehLights(parent, list){ const L=new Lights({min:1.8,max:36}); const id
 const beacons=[];   // amber rotating beacons on GSE
 
 /* --- jet bridges --- */
+// small warm ceiling downlights inside a bridge segment, each with a soft additive pool on the floor
+const SPOT_POOL_TEX=canvasTex(64,64,(c,W,H)=>{ const g=c.createRadialGradient(32,32,0,32,32,32); g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(0.45,'rgba(255,255,255,0.35)'); g.addColorStop(1,'rgba(255,255,255,0)'); c.fillStyle=g; c.fillRect(0,0,W,H); });
+const SPOT_DISC_M=new THREE.MeshBasicMaterial({color:0xfff1d8});
+const SPOT_POOL_M=new THREE.MeshBasicMaterial({map:SPOT_POOL_TEX, color:0xffc890, transparent:true, opacity:0.85, blending:THREE.AdditiveBlending, depthWrite:false});
+const SPOT_WALL_M=new THREE.MeshBasicMaterial({map:SPOT_POOL_TEX, color:0xffc890, transparent:true, opacity:0.4, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide});
+function bridgeSpots(g, len, h, w, x0=0){
+  const n=Math.max(1,Math.round(len/2.6)), discG=new THREE.CircleGeometry(0.11,12), poolG=new THREE.PlaneGeometry(1.9,1.9), wallG=new THREE.PlaneGeometry(1.6,1.6);
+  for (let i=0;i<n;i++){ const x=x0+(i+0.5-n/2)*len/n;
+    const d=new THREE.Mesh(discG,SPOT_DISC_M); d.rotation.x=Math.PI/2; d.position.set(x,h-0.12,0); d.userData.noEdge=true; g.add(d);
+    const pl=new THREE.Mesh(poolG,SPOT_POOL_M); pl.rotation.x=-Math.PI/2; pl.position.set(x,0.3,0); pl.userData.noEdge=true; g.add(pl);
+    for (const zz of [-1,1]){ const wl=new THREE.Mesh(wallG,SPOT_WALL_M); wl.position.set(x,0.9,zz*(w/2-0.08)); wl.userData.noEdge=true; g.add(wl); } }
+}
 function buildBridge(pivot, stow, doorKey, name){
   // Geneva-style apron-drive bridge: round rotunda on a single column, raised fixed link back to the pier with a
   // service stair, telescoping tunnels with open Warren-truss side walls, round-nosed cab, A-frame drive leg
@@ -1515,6 +1527,7 @@ function buildBridge(pivot, stow, doorKey, name){
     const rf=box(len,0.25,3.1,dM); rf.position.y=3.0; lk.add(rf);
     for (const zz of [-1.45,1.45]){ const sd=new THREE.Mesh(new THREE.PlaneGeometry(len,2.7), sideM); sd.position.set(0,1.6,zz); lk.add(sd);
       const gz=new THREE.Mesh(new THREE.PlaneGeometry(len,2.4), glazM); gz.position.set(0,1.6,zz*0.97); gz.userData.noEdge=true; lk.add(gz); }
+    bridgeSpots(lk, len, 3.0, 2.9);
     const lc=cyl(0.32,0.38,(y0+y1)/2,dM,12); lc.position.set(mid,(y0+y1)/4,pivot.z); root.add(lc);
     // service stair tower beside the rotunda: four posts, switchback flights with rails, landings each half level
     { const tx=pivot.x+1.2, tz=pivot.z-3.9, h=pivot.y, TW=4.2, TD=2.6, n=Math.max(2,Math.round(h/2.8)), dh=h/n;
@@ -1536,14 +1549,17 @@ function buildBridge(pivot, stow, doorKey, name){
     const rf=box(SL,0.22,w+0.15,dM); rf.position.y=h; g.add(rf);
     for (const zz of [-w/2,w/2]){ const sd=new THREE.Mesh(new THREE.PlaneGeometry(SL,h-0.2), sideM); sd.position.set(0,h/2,zz); g.add(sd);
       const gz=new THREE.Mesh(new THREE.PlaneGeometry(SL,h-0.45), glazM); gz.position.set(0,h/2,zz*0.96); gz.userData.noEdge=true; g.add(gz); }
+    bridgeSpots(g, SL, h, w);
     secs.push({m:g,h:0}); }
-  // cab: square body with a rounded nose toward the aircraft, dark bellows, small canopy
+  // cab: round drum around the tunnel mouth (so it can swivel without gaps), squared front, dark bellows
   const cab=new THREE.Group(); root.add(cab);
-  const cb=box(2.6,3.0,3.5,bM); cb.position.set(-0.3,1.5,0); cab.add(cb);
-  const nose=new THREE.Mesh(new THREE.CylinderGeometry(1.75,1.75,3.0,24,1,false,0,Math.PI), bM); nose.position.set(0.2,1.5,0); cab.add(nose);
-  const bel=box(0.6,2.8,3.0,new THREE.MeshStandardMaterial({color:0x15171a, roughness:1})); bel.position.set(2.0,1.45,0); cab.add(bel);
-  const cw=new THREE.Mesh(new THREE.PlaneGeometry(1.4,0.55), new THREE.MeshBasicMaterial({color:0xffd9a0})); cw.position.set(-0.5,2.15,1.76); cab.add(cw);
-  const cw2=cw.clone(); cw2.position.z=-1.76; cw2.rotation.y=Math.PI; cab.add(cw2);
+  const CH=3.35, CY=CH/2-0.12;
+  const cd=cyl(1.85,1.85,CH,bM,32); cd.position.y=CY; cab.add(cd);
+  const cb=box(2.0,CH,3.7,bM); cb.position.set(1.0,CY,0); cab.add(cb);
+  const crf=cyl(1.95,1.95,0.2,dM,32); crf.position.y=CY+CH/2+0.1; cab.add(crf);
+  const crf2=box(2.0,0.2,3.9,dM); crf2.position.set(1.0,CY+CH/2+0.1,0); cab.add(crf2);
+  const bel=box(1.4,2.9,3.1,new THREE.MeshStandardMaterial({color:0x15171a, roughness:1})); bel.position.set(2.7,1.45,0); cab.add(bel);
+  bridgeSpots(cab, 2.6, CH-0.12, 3.4, 1.0);
   // drive leg: A-frame from the tunnel sides down to a two-wheel bogie
   const col=new THREE.Group(); root.add(col);
   const legG=new THREE.CylinderGeometry(0.16,0.16,1,10);
@@ -1551,7 +1567,7 @@ function buildBridge(pivot, stow, doorKey, name){
   const post1=leg1, post2=leg2;
   const axle=box(0.6,0.45,2.0,dM); axle.position.y=0.75; col.add(axle);
   for (const z of [-0.85,0.85]){ const tg=new THREE.CylinderGeometry(0.55,0.55,0.45,16); tg.rotateX(Math.PI/2); const w=new THREE.Mesh(tg,M.tyre); w.position.set(0,0.55,z); col.add(w); }
-  const bl=vehLights(cab,[[0,3.3,0,0xff1a10,0.4]]);
+  const bl=vehLights(cab,[[0,3.45,0,0xff1a10,0.4]]);
   // docked geometry from the door
   const door=AC.doors[doorKey]; const c=door.center; const nh=V3(c.n.x,0,c.n.z).normalize();
   const contact=V3(c.pos.x, door.sill, c.pos.z).addScaledVector(nh,0.15);
@@ -1564,7 +1580,7 @@ function buildBridge(pivot, stow, doorKey, name){
     secs.forEach((s,i)=>{ const st=(along-SL)*i/(secs.length-1); s.m.position.set(st+SL/2, s.h/2, 0); });
     const dir=V3(Math.cos(yaw),0,-Math.sin(yaw)); const Ep=pivot.clone().addScaledVector(dir,L); Ep.y=h;
     const cy=lerpAng(yaw, dock.cab, smooth(clamp(p*1.3-0.3,0,1)));
-    cab.rotation.y=cy; cab.position.copy(Ep).addScaledVector(V3(Math.cos(cy),0,-Math.sin(cy)),1.7); cab.position.y=h-0.05;
+    cab.rotation.y=cy; cab.position.copy(Ep); cab.position.y=h;
     const f=0.74; const Cp=pivot.clone().addScaledVector(dir,L*f); const ch=pivot.y+dh*f;
     col.position.set(Cp.x,0,Cp.z); col.rotation.y=yaw;
     for (const [lg,sz] of [[leg1,-1],[leg2,1]]){ const a=V3(0,ch,sz*1.45), b=V3(0,0.95,sz*0.45), d=a.clone().sub(b);
