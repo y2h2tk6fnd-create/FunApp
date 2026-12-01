@@ -171,7 +171,7 @@ body.clean .fig{display:none}
 <footer class="ui bar" aria-label="Aircraft controls">
   <div class="status" aria-live="polite">
     <span class="phase" id="phase">Lined up · Runway 09</span>
-    <span class="msg" id="msg">Cleared for takeoff, runway 09. Press Take off, or taxi to stand 21 for ground handling.</span>
+    <span class="msg" id="msg">Cleared for takeoff, runway 09. Press Take off, or taxi to stand 3C for ground handling.</span>
     <span class="nums">GS<b id="gs">0</b>KT · ALT<b id="alt">0</b>FT · HDG<b id="hdg">090</b></span>
   </div>
   <div class="row" role="group" aria-label="Flight and ground handling">
@@ -603,7 +603,7 @@ function drive(path, apply, o={}){
    ========================================================= */
 const RWY = {x0:-1500, x1:1500, half:30};
 const STAND = {x:-900, z:300};
-// six boarding gates along the Aile Est (19..24 from the red end); stand 21 is the centre of gate zone 3
+// six boarding gates along the Aile Est, 3A..3F from the red end; the working stand is 3C
 const TERM_X0=-1116.67, TERM_X1=-596.67, GATE_W=86.67, GATES=Array.from({length:6},(_,i)=>TERM_X0+GATE_W*(i+0.5));
 // GSE bays under the arcade: corridors between the 13 m-spaced struts / V-legs. Per gate, corridor A (catering + loader)
 // and corridor B (baggage train + tug), as stand-local lateral offsets z_l (stand frame of that gate).
@@ -830,7 +830,7 @@ for (const m of [GM.rwy, GM.shoulder, GM.twy, GM.apron, MK_W, MK_Y, ...(window._
 
 // stand box markings + painted stand number
 {
-  const t = canvasTex(512,256,(x,w,h)=>{ x.clearRect(0,0,w,h); x.fillStyle='#f2bb12'; x.font='700 200px Arial, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.save(); x.translate(w/2,h/2); x.scale(0.8,1); x.fillText('21',0,10); x.restore(); });
+  const t = canvasTex(512,256,(x,w,h)=>{ x.clearRect(0,0,w,h); x.fillStyle='#f2bb12'; x.font='700 200px Arial, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.save(); x.translate(w/2,h/2); x.scale(0.8,1); x.fillText('3C',0,10); x.restore(); });
   const m = new THREE.MeshStandardMaterial({map:t, alphaTest:0.4, color:0xf2bb12, emissive:0x3a2a02, emissiveMap:t, depthWrite:false, depthTest:false});
   const g = new THREE.PlaneGeometry(8,4); g.rotateX(-Math.PI/2); g.rotateY(Math.PI);
   const mesh=new THREE.Mesh(g,m); mesh.position.set(-900, 0.06, 227); mesh.renderOrder=-29; scene.add(mesh);
@@ -899,7 +899,7 @@ function addSign(x,z,rotY,parts){
 addSign(-1470-19, HOLD_Z+5, Math.PI, [['A1','#c21b12','#fff'],['09-27','#c21b12','#fff']]);
 addSign(-1200+19, HOLD_Z+5, Math.PI, [['09-27','#c21b12','#fff'],['A2','#c21b12','#fff']]);
 addSign(300-19, HOLD_Z-5, 0, [['A3','#111','#f2bb12'],['A →','#f2bb12','#111']]);
-addSign(-940, 186, 0, [['A','#111','#f2bb12'],['21 ↓','#f2bb12','#111']]);
+addSign(-940, 186, 0, [['A','#111','#f2bb12'],['3C ↓','#f2bb12','#111']]);
 
 /* ---------- Terminal, tower, apron lighting ---------- */
 let ARC=null;   // arcade soffit fixtures (filled in the terminal block)
@@ -934,10 +934,18 @@ const termTex = canvasTex(2048,128,(x,w,h)=>{ x.fillStyle='#0a0d13'; x.fillRect(
   t.add(diag);
   // deck slab and roof slab (solar panels on top)
   { const sl=box(LEN,0.5,DEPTH,M.concrete); sl.position.set(XC,D1-0.25,(zA(D1)+zL(D1))/2); t.add(sl); }
-  const solarTex=canvasTex(1024,64,(c,W,H)=>{ c.fillStyle='#16191f'; c.fillRect(0,0,W,H); c.fillStyle='#232a36'; for (let x=2;x<W;x+=16) for (let y=3;y<H-3;y+=20) c.fillRect(x,y,13,17); });
-  solarTex.wrapS=THREE.RepeatWrapping; solarTex.repeat.set(LEN/40,1);
-  const roofT=new THREE.MeshStandardMaterial({map:solarTex, roughness:1, metalness:0}); roofT.userData.keep=true;
-  { const rf=new THREE.Mesh(new THREE.BoxGeometry(LEN+4,0.5,DEPTH+3), [M.greyV,M.greyV,roofT,M.greyV,M.greyV,M.greyV]); rf.position.set(XC,R1+0.35,(zA(R1)+zL(R1))/2); t.add(rf); }
+  // roof: white deck with a field of dark PV modules (rows across the width, thin gaps), white tubular edge rail
+  { const rz=(zA(R1)+zL(R1))/2, rd=DEPTH+3;
+    const rf=box(LEN+4,0.5,rd,new THREE.MeshStandardMaterial({color:0xcfd3d7, roughness:1, metalness:0})); rf.position.set(XC,R1+0.35,rz); t.add(rf);
+    const pvTex=canvasTex(512,256,(c,W,H)=>{ c.fillStyle='#14161a'; c.fillRect(0,0,W,H); c.strokeStyle='#2c313a'; c.lineWidth=1;
+      for (let x=0;x<=W;x+=W/8){ c.beginPath(); c.moveTo(x,0); c.lineTo(x,H); c.stroke(); } for (let y=0;y<=H;y+=H/12){ c.beginPath(); c.moveTo(0,y); c.lineTo(W,y); c.stroke(); }
+      c.strokeStyle='#5b616b'; c.lineWidth=3; c.strokeRect(1.5,1.5,W-3,H-3); });
+    const pvM=new THREE.MeshStandardMaterial({map:pvTex, roughness:0.55, metalness:0.1}); pvM.userData.keep=true;
+    const pvG=new THREE.BoxGeometry(5.6,0.12,(rd-3.5)/2-0.4);
+    for (let x=X0+1.5; x<X1-4; x+=6) for (const sz of [-1,1]){ const pm=new THREE.Mesh(pvG,pvM); pm.position.set(x+2.8, R1+0.7, rz+sz*((rd-3.5)/4+0.2)); pm.rotation.z=sz*0.0; t.add(pm); }
+    const railM=new THREE.MeshStandardMaterial({color:0xe6e9ec, roughness:1, metalness:0}); railM.userData.keep=true;
+    for (const zz of [rz-rd/2, rz+rd/2]){ beam(V3(X0-2,R1+1.3,zz), V3(X1+2,R1+1.3,zz), 0.18, railM); for (let x=X0; x<=X1; x+=6) beam(V3(x,R1+0.6,zz), V3(x,R1+1.3,zz), 0.07, railM); }
+    for (const xx of [X0-2, X1+2]) beam(V3(xx,R1+1.3,rz-rd/2), V3(xx,R1+1.3,rz+rd/2), 0.18, railM); }
   // main inclined struts on both facade lines (ground shoe to roof truss), V-legs under the deck
   for (let x=X0+13; x<X1-5; x+=26){
     for (const zf of [zA,zL]){ const foot=V3(x,0,zf(0)); beam(foot, V3(x,R1,zf(R1)), 0.42, steelS);
@@ -968,24 +976,52 @@ const termTex = canvasTex(2048,128,(x,w,h)=>{ x.fillStyle='#0a0d13'; x.fillRect(
   const MZ=12.6; { const mz=box(LEN-30,0.5,10.5,new THREE.MeshBasicMaterial({color:0x8a9094})); mz.position.set(XC,MZ-0.25,zL(MZ)-6.2); t.add(mz);
     plane(LEN-31,10.3,MZ+0.02,zL(MZ)-6.2,floorM);
     const bal=new THREE.Mesh(new THREE.PlaneGeometry(LEN-30,1.1), new THREE.MeshBasicMaterial({color:0xbfe6d0, transparent:true, opacity:0.25, depthWrite:false, side:THREE.DoubleSide})); bal.position.set(XC,MZ+0.55,zL(MZ)-11.45); bal.userData.noEdge=true; t.add(bal); }
-  // ceiling: green-tinted panels with rows of downlights
-  const ceilTex=canvasTex(1024,128,(c,W,H)=>{ c.fillStyle='#2b2e32'; c.fillRect(0,0,W,H); c.fillStyle='#f3f1e8'; for (let x=8;x<W;x+=24) for (const y of [24,64,104]){ c.beginPath(); c.arc(x,y,3.2,0,Math.PI*2); c.fill(); } });
-  ceilTex.wrapS=THREE.RepeatWrapping; ceilTex.repeat.set(LEN/60,1);
-  plane(LEN-1, DEPTH-1, R0-0.1, (zA(R0)+zL(R0))/2, new THREE.MeshBasicMaterial({map:ceilTex, side:THREE.DoubleSide}), true);
-  // ceiling baffles: six solid colour zones, one per boarding gate (red at the right end seen from the apron, to pink at the left)
-  { const ZONES=[0xff3b30, 0xff8a1f, 0xffd21f, 0x3fd65a, 0x2f8cff, 0xff5fb0];
-    const bG=new THREE.BoxGeometry(0.14,0.9,1), bf=[];
-    for (let x=X0+0.8; x<X1-0.8; x+=1.25){ const zi=Math.min(5, Math.floor((x-X0)/(LEN/6)));
-      bf.push([x, R0-0.65, (zA(R0-0.65)+zL(R0-0.65))/2, DEPTH-2.5, zi]);                          // main ceiling
-      if (x>X0+15 && x<X1-15) bf.push([x, MZ-0.95, zL(MZ)-6.2, 10, zi]); }                        // under the mezzanine
-    const bi=new THREE.InstancedMesh(bG, new THREE.MeshBasicMaterial({color:0xffffff}), bf.length), col=new THREE.Color();
-    bf.forEach(([x,y,z,len,zi],i)=>{ dm.position.set(x,y,z); dm.quaternion.identity(); dm.scale.set(1,1,len); dm.updateMatrix(); bi.setMatrixAt(i,dm.matrix); col.setHex(ZONES[zi]).multiplyScalar(0.8); bi.setColorAt(i,col); });
-    t.add(bi); }
-  // seating rows (green), on the departure floor and the mezzanine
-  { const seatG=new THREE.BoxGeometry(2.2,0.55,0.7), seats=[];
-    for (let x=X0+8; x<X1-8; x+=4.2){ if (((x-X0)%60)<10) continue; for (const z of [357.2,359.4,361.6]) seats.push([x,D1+0.3,z]); seats.push([x+1,MZ+0.3,zL(MZ)-3]); }
-    const si=new THREE.InstancedMesh(seatG, new THREE.MeshBasicMaterial({color:0x58773e}), seats.length);
-    seats.forEach(([x,y,z],i)=>{ dm.position.set(x,y,z); dm.quaternion.identity(); dm.scale.set(1,1,1); dm.updateMatrix(); si.setMatrixAt(i,dm.matrix); }); t.add(si); }
+  // ceiling: dark soffit; white primary girders every 6.5 m across the depth and two longitudinal girders; in each
+  // cell, coloured slatted baffle panels separated by black joints carrying round downlights and linear lights
+  plane(LEN-1, DEPTH-1, R0-0.05, (zA(R0)+zL(R0))/2, new THREE.MeshBasicMaterial({color:0x101113, side:THREE.DoubleSide}), true);
+  const ZONES=[0xff3b30, 0xff8a1f, 0xffd21f, 0x3fd65a, 0x2f8cff, 0xff5fb0];
+  const zoneOf=x=>Math.min(5, Math.max(0, Math.floor((x-X0)/(LEN/6))));
+  const slatTex=canvasTex(256,64,(c,W,H)=>{ c.fillStyle='#2a2a2a'; c.fillRect(0,0,W,H); for (let y=0;y<H;y+=8){ const g=c.createLinearGradient(0,y,0,y+7); g.addColorStop(0,'#ffffff'); g.addColorStop(1,'#9a9a9a'); c.fillStyle=g; c.fillRect(0,y,W,6); } });
+  const girderM=new THREE.MeshBasicMaterial({color:0xd9dcdf}), linM=new THREE.MeshBasicMaterial({color:0xfdf8ec});
+  const CL=new Lights({min:1.2,max:14});
+  const zoneMats=ZONES.map(h=>{ const m=new THREE.MeshBasicMaterial({map:slatTex, color:new THREE.Color(h).multiplyScalar(0.95), side:THREE.DoubleSide}); return m; });
+  const panelsByZone=ZONES.map(()=>[]);
+  function ceilingGrid(y, z0, z1, xa, xb){
+    const zs=[z0, z0+(z1-z0)/3, z0+2*(z1-z0)/3, z1];
+    for (let x=xa; x<=xb+0.01; x+=6.5){ const g=box(0.45,0.7,z1-z0,girderM); g.position.set(x,y-0.35,(z0+z1)/2); t.add(g); }    // transverse girders
+    for (const zz of zs.slice(1,3)){ const g=box(xb-xa,0.55,0.4,girderM); g.position.set((xa+xb)/2,y-0.3,zz); t.add(g);
+      const ln=box(xb-xa,0.06,0.12,linM); ln.position.set((xa+xb)/2,y-0.6,zz-0.3); t.add(ln); }                               // longitudinal girders + linear lights
+    for (let x=xa; x<xb-0.01; x+=6.5) for (let b=0;b<3;b++){ const za=zs[b]+0.35, zb=zs[b+1]-0.35, w=zb-za, zi=zoneOf(x+3.25);
+      for (const [px,pw] of [[x+0.45,2.55],[x+3.5,2.55]]) panelsByZone[zi].push([px+pw/2, y-0.55, (za+zb)/2, pw, w]);
+      for (const zz of [za+w*0.25, za+w*0.75]) CL.add(x+3.25, y-0.4, zz, 0xfff6e8, 0.22); }                                   // downlights in the black joint
+  }
+  ceilingGrid(R0-0.1, zA(R0)+0.6, zL(R0)-0.6, X0+0.5, X1-0.5);
+  ceilingGrid(MZ-0.55, zL(MZ)-11.3, zL(MZ)-1.1, X0+15.5, X1-15.5);                                                        // under the mezzanine
+  { const pg=new THREE.PlaneGeometry(1,1); pg.rotateX(Math.PI/2);
+    panelsByZone.forEach((list,zi)=>{ const im=new THREE.InstancedMesh(pg, zoneMats[zi], list.length);
+      list.forEach(([x,y,z,w,d],i)=>{ dm.position.set(x,y,z); dm.quaternion.identity(); dm.scale.set(w,1,d); dm.updateMatrix(); im.setMatrixAt(i,dm.matrix); }); t.add(im); }); }
+  CL.build(t);
+  // seating: banks of 5-seat benches (seat, back, beam on two legs) in rows parallel to the glazing, facing the apron,
+  // with aisles every ~22 m, flight-information pillars at the bank ends; seat colour = zone colour
+  { const bench=new THREE.BufferGeometry(); const parts=[];
+    for (let k=0;k<5;k++){ const sx=-1.4+k*0.7; const sp=new THREE.BoxGeometry(0.62,0.07,0.5); sp.translate(sx,0.45,0); parts.push(sp);
+      const bk=new THREE.BoxGeometry(0.62,0.5,0.06); bk.rotateX(-0.18); bk.translate(sx,0.74,0.26); parts.push(bk); }
+    let off=0; const pos=[], idx=[];
+    for (const g of parts){ const ga=g.toNonIndexed(); const pa=ga.attributes.position.array; for (let i=0;i<pa.length;i++) pos.push(pa[i]); }
+    bench.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); bench.computeVertexNormals();
+    const frame=new THREE.BoxGeometry(3.5,0.06,0.08); frame.translate(0,0.38,0.05);
+    const frameM=new THREE.MeshBasicMaterial({color:0x8d9297});
+    const seatMats=ZONES.map(h=>new THREE.MeshBasicMaterial({color:new THREE.Color(h).multiplyScalar(0.92)}));
+    const byZone=ZONES.map(()=>[]), frames=[];
+    for (let x0=X0+6; x0<X1-6; x0+=22){ for (let x=x0; x<x0+17.5 && x<X1-6; x+=3.75){
+        for (const z of [355.4,357.1,358.8,360.5]){ byZone[zoneOf(x)].push([x,D1,z]); frames.push([x,D1,z]); } }
+      byZone[zoneOf(x0+19.5)].push([x0+19.5,MZ,zL(MZ)-2.4]); }
+    const put=(geo,mat,list)=>{ const im=new THREE.InstancedMesh(geo,mat,list.length); list.forEach(([x,y,z],i)=>{ dm.position.set(x,y,z); dm.quaternion.setFromAxisAngle(V3(0,1,0),Math.PI); dm.scale.set(1,1,1); dm.updateMatrix(); im.setMatrixAt(i,dm.matrix); }); t.add(im); };
+    byZone.forEach((list,zi)=>put(bench, seatMats[zi], list)); put(frame, frameM, frames);
+    // flight information pillars (dark plinth + lit blue screen), at the corridor end of each bank
+    const fidsM=new THREE.MeshBasicMaterial({color:0x2a2d31}), scrM=new THREE.MeshBasicMaterial({color:0x2c6bd6});
+    for (let x0=X0+6; x0<X1-6; x0+=22){ const fx=x0+19.5; const p=box(0.9,2.6,0.55,fidsM); p.position.set(fx,D1+1.3,361.9); t.add(p);
+      const sc=new THREE.Mesh(new THREE.PlaneGeometry(0.75,1.2), scrM); sc.position.set(fx,D1+1.85,361.6); sc.rotation.y=Math.PI; t.add(sc); } }
   // service cores (white) and internal diagonal bracing in the section plane
   const coreM=new THREE.MeshBasicMaterial({color:0xc9ced2});
   for (let x=X0+30; x<X1-20; x+=60){ const cr=box(7,MZ-D1,6,coreM); cr.position.set(x,(D1+MZ)/2,367); t.add(cr);
@@ -998,6 +1034,36 @@ const termTex = canvasTex(2048,128,(x,w,h)=>{ x.fillStyle='#0a0d13'; x.fillRect(
     const eg=new THREE.ShapeGeometry(sh); const uv=eg.attributes.uv, pp=eg.attributes.position; for (let i=0;i<uv.count;i++) uv.setXY(i,(pp.getX(i)-350)/26,(pp.getY(i)-D0)/(R1-D0));
     eg.rotateY(-Math.PI/2); const em=new THREE.Mesh(eg, louvreM); em.position.x=xe; t.add(em);
     const tw=new THREE.Mesh(new THREE.BoxGeometry(9,24,14), louvreM); tw.position.set(xe+(xe===X0?-6:6),12,366); t.add(tw); }
+  // landside: louvred grey service cores rising past the roof along the back facade, glass-topped lift towers,
+  // and short link bridges to the older terminal behind
+  { const glassBoxM=new THREE.MeshBasicMaterial({color:0x8fa6b4, transparent:true, opacity:0.32, depthWrite:false, side:THREE.DoubleSide});
+    const liftLitM=new THREE.MeshBasicMaterial({color:0xe8ecef});
+    const frameM2=new THREE.MeshStandardMaterial({color:0xd7dbdf, roughness:1, metalness:0}); frameM2.userData.keep=true;
+    GATES.forEach((gx,gi)=>{
+      const core=new THREE.Mesh(new THREE.BoxGeometry(9,R1+3.5,7), louvreM); core.position.set(gx,(R1+3.5)/2,zL(0)+5); t.add(core);
+      const cap=box(9.4,0.4,7.4,frameM2); cap.position.set(gx,R1+3.7,zL(0)+5); t.add(cap);
+      if (gi%2===0){ const lx=gx-17;                                                   // lift tower: louvred shaft with a glazed head
+        const sh=new THREE.Mesh(new THREE.BoxGeometry(5.5,R1-1,5.5), louvreM); sh.position.set(lx,(R1-1)/2,zL(0)+3.8); t.add(sh);
+        const hd=new THREE.Mesh(new THREE.BoxGeometry(5.6,5,5.6), glassBoxM); hd.position.set(lx,R1+1.5,zL(0)+3.8); hd.userData.noEdge=true; t.add(hd);
+        const cab=box(2.2,2.6,2.2,liftLitM); cab.position.set(lx,R1+0.6,zL(0)+3.8); t.add(cab);
+        for (const [dx,dz] of [[-2.8,-2.8],[2.8,-2.8],[-2.8,2.8],[2.8,2.8]]){ const pst=box(0.25,5,0.25,frameM2); pst.position.set(lx+dx,R1+1.5,zL(0)+3.8+dz); t.add(pst); } }
+      const br=box(6,4,388-(zL(0)+8.5),M.concrete); br.position.set(gx,8,(zL(0)+8.5+388)/2); t.add(br);             // link to the main terminal
+    }); }
+  // gate displays (one per gate, between two airside struts): a dark box with the amber gate number hanging at the
+  // foot of the glazing, and a yellow gate-number placard on the deck fascia below it
+  { const GATE_NAMES=['3A','3B','3C','3D','3E','3F'];
+    const ledTex=n=>canvasTex(256,160,(c,W,H)=>{ c.fillStyle='#0b0b0c'; c.fillRect(0,0,W,H); c.strokeStyle='#3a3d42'; c.lineWidth=8; c.strokeRect(4,4,W-8,H-8);
+      c.fillStyle='#ffab2e'; c.font='700 96px "JetBrains Mono", "Courier New", monospace'; c.textAlign='center'; c.textBaseline='middle'; c.fillText(n,W/2,H/2+4); });
+    const plTex=n=>canvasTex(256,160,(c,W,H)=>{ c.fillStyle='#f2c400'; c.fillRect(0,0,W,H); c.strokeStyle='#111'; c.lineWidth=8; c.strokeRect(10,10,W-20,H-20);
+      c.fillStyle='#111'; c.font='700 104px Arial, sans-serif'; c.textAlign='center'; c.textBaseline='middle'; c.fillText(n,W/2,H/2+6); });
+    const tilt=-Math.atan(0.4);
+    GATES.forEach((gx,gi)=>{ const k=Math.round((gx-X0)/26); const x=X0+26*k, n=GATE_NAMES[gi];
+      const yb=D1+1.15, zb=zA(yb)-0.45;
+      const body=box(1.7,1.15,0.5,new THREE.MeshBasicMaterial({color:0x1a1b1d})); body.position.set(x,yb,zb); t.add(body);
+      const hang=box(0.12,0.8,0.12,steelD); hang.position.set(x,yb+0.95,zb+0.15); t.add(hang);
+      const face=new THREE.Mesh(new THREE.PlaneGeometry(1.6,1.0), new THREE.MeshBasicMaterial({map:ledTex(n)})); face.position.set(x,yb,zb-0.26); face.rotation.y=Math.PI; t.add(face);
+      const yp=D0+0.75, zp=zA(yp)-0.32;
+      const pl=new THREE.Mesh(new THREE.PlaneGeometry(1.5,0.95), new THREE.MeshBasicMaterial({map:plTex(n)})); pl.position.set(x,yp,zp); pl.rotation.set(0,Math.PI,0); t.add(pl); }); }
   // arcade under the deck: soffit with rows of light fixtures (neutral white, no zone colours)
   const SOF=D0-0.3;
   { const sofTex=canvasTex(1024,128,(c,W,H)=>{ c.fillStyle='#2a2d31'; c.fillRect(0,0,W,H); c.fillStyle='#4a4e54'; for (let x=0;x<W;x+=64) c.fillRect(x,0,2,H);
@@ -1009,8 +1075,6 @@ const termTex = canvasTex(2048,128,(x,w,h)=>{ x.fillStyle='#0a0d13'; x.fillRect(
     ARC.build(t); }
   // the older main terminal behind the wing
   for (const [x,w,h] of [[-1017,170,15],[-837,150,19],[-677,140,14]]){ const ob=box(w,h,40,M.whiteV); ob.position.set(x,h/2,408); t.add(ob); }
-  const gate=canvasTex(512,256,(x,w,h)=>{ x.fillStyle='#10151f'; x.fillRect(0,0,w,h); x.fillStyle='#ffd34d'; x.font='700 150px Arial, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('21',w*0.3,h/2+8); x.font='600 54px Arial, sans-serif'; x.fillStyle='#e6ecf6'; x.fillText('GATE',w*0.72,h*0.5+4); });
-  const gs=new THREE.Mesh(new THREE.PlaneGeometry(10,5), new THREE.MeshBasicMaterial({map:gate})); gs.position.set(-922,16.5,354-(16.5-6)*0.4-0.12); gs.rotation.set(-Math.atan(0.4),Math.PI,0,'YXZ'); t.add(gs);
   // hangars
   for (const [x,z,w,d] of [[-300,360,120,70],[-140,360,120,70]]){ const hgr=box(w,26,d,M.greyV); hgr.position.set(x,13,z+d/2); t.add(hgr); }
   // tower
@@ -1028,7 +1092,7 @@ const VDGS = (()=>{ // visual docking guidance display on the terminal face
     x.fillStyle='#040506'; x.fillRect(0,0,256,384); x.fillStyle=col; x.textAlign='center'; x.font='700 52px "JetBrains Mono", monospace'; x.fillText(l1,128,70); x.font='700 64px "JetBrains Mono", monospace'; x.fillText(l2,128,350);
     if (bar>=0){ x.fillRect(118,110,20,200); const y=110+200*(1-bar); x.fillRect(60,y-6,136,12); }
     tex.needsUpdate=true; }
-  draw('STAND','21');
+  draw('STAND','3C');
   return {draw};
 })();
 const APRON = new Lights({min:2,max:46});
@@ -1741,8 +1805,8 @@ async function pushback(){
    ========================================================= */
 const PHASE_TXT = {
   lineup:'Lined up · Runway 09', takeoff:'Takeoff roll', climb:'Climbing out', airborne:'Circuit · 1,300 ft', join:'Joining downwind',
-  approach:'Approach · Runway 09', final:'Final · ILS 09', rollout:'Rollout', taxiIn:'Taxiing to stand 21', parked:'On stand 21 · Gate 21',
-  pushback:'Pushback', pushedBack:'Taxiway A · Ready to taxi', taxiOut:'Taxiing to Runway 09', toGate:'Taxiing to stand 21'
+  approach:'Approach · Runway 09', final:'Final · ILS 09', rollout:'Rollout', taxiIn:'Taxiing to stand 3C', parked:'On stand 3C · Gate 3C',
+  pushback:'Pushback', pushedBack:'Taxiway A · Ready to taxi', taxiOut:'Taxiing to Runway 09', toGate:'Taxiing to stand 3C'
 };
 function setPhase(p){ ac.phase=p; refreshUI(); }
 
@@ -1761,12 +1825,12 @@ async function takeoffFromGround(){
   seqBusy=false; startTakeoff();
 }
 async function taxiToGate(){
-  seqBusy=true; setPhase('toGate'); say('Exit via A2, taxi on A to stand 21. Follow the lead-in line.');
+  seqBusy=true; setPhase('toGate'); say('Exit via A2, taxi on A to stand 3C. Follow the lead-in line.');
   await drive(ROUTE.toGate, groundApply(false), {accel:0.3, decel:0.4});
   arriveAtStand(); seqBusy=false; refreshUI();
 }
 function arriveAtStand(){ ac.v=0; ac.phase='parked'; ac.engines=false; AC.group.position.set(STAND.x,0,STAND.z); ac.heading=-Math.PI/2; ac.pitch=0; ac.roll=0; applyAttitude(0);
-  say('On stand 21. Engines off, beacon off. Ground handling available.'); VDGS.draw('A388','OK','#4fe089'); setTimeout(()=>VDGS.draw('STAND','21'), 6000); refreshUI(); }
+  say('On stand 3C. Engines off, beacon off. Ground handling available.'); VDGS.draw('A388','OK','#4fe089'); setTimeout(()=>VDGS.draw('STAND','3C'), 6000); refreshUI(); }
 
 function requestLanding(){
   ac.landReq=true; refreshUI();
