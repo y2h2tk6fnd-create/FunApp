@@ -17,8 +17,7 @@ for f in controls/OrbitControls shaders/CopyShader shaders/LuminosityHighPassSha
 cp -r ../model web/model
 { printf '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>A380 Night Ops</title>\n<style>body{margin:0;background:#080809}[hidden]{display:none!important}</style>\n</head>\n<body>\n'
   sed -e 's#https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js#vendor/three.min.js#' \
-      -e 's#https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/#vendor/#' \
-      -e 's#const DPR_MAX = Math.min(window.devicePixelRatio || 1, 1.5);#const DPR_MAX = Math.min(window.devicePixelRatio || 1, 2);   // native build: full Retina#' ../a380.html
+      -e 's#https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/#vendor/#' ../a380.html
   printf '\n</body>\n</html>\n'; } > web/index.html
 grep -q 'cdn\.' web/index.html && { echo "CDN reference left in web/index.html"; exit 1; } || true
 [ -f build/icon.icns ] || python3 make_icon.py build/icon.icns

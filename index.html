@@ -80,6 +80,10 @@ button{font:inherit;color:inherit}
 .panel ul{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:5px}
 .panel li{display:grid;grid-template-columns:12px 1fr;gap:9px;align-items:start}
 .panel p{margin:0 0 9px}
+.gl{font-size:.62rem;letter-spacing:.08em;text-transform:uppercase;color:var(--fg);opacity:.7;margin:8px 0 4px}
+.seg{display:flex;gap:4px;margin-bottom:4px}
+.seg button{flex:1;height:26px;border-radius:6px;border:1px solid var(--hair);background:var(--chip);color:var(--fg);font:inherit;font-size:.66rem;letter-spacing:.04em;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--on-bg);color:var(--on-fg);border-color:var(--on-bg)}
 .tg{display:flex;align-items:center;gap:10px;padding:6px 0;color:var(--fg);cursor:pointer;font-size:.72rem;letter-spacing:.02em}
 .tg input{appearance:none;-webkit-appearance:none;width:30px;height:16px;border-radius:9px;background:rgba(255,255,255,.12);border:1px solid var(--hair);position:relative;cursor:pointer;flex:none;margin:0;transition:background .15s}
 .tg input::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--fg-2);transition:transform .15s,background .15s}
@@ -151,15 +155,20 @@ body.clean .fig{display:none}
   <label class="tg"><input type="checkbox" id="s-spray" checked> <span>Spray from the landing gear</span></label>
   <h3 style="margin-top:12px">Lighting</h3>
   <label class="tg"><input type="checkbox" id="s-glow" checked> <span>Runway lights glow onto the aircraft</span></label>
-  <h3 style="margin-top:12px">Performance</h3>
+  <h3 style="margin-top:12px">Graphics</h3>
+  <div class="gl">Resolution</div>
+  <div class="seg" id="g-res"><button data-v="native">Native</button><button data-v="1440">1440p</button><button data-v="1080">1080p</button><button data-v="720">720p</button></div>
+  <div class="gl">Frame rate</div>
+  <div class="seg" id="g-fps"><button data-v="30">30</button><button data-v="60">60</button><button data-v="0">Unlimited</button></div>
   <label class="tg"><input type="checkbox" id="s-autores" checked> <span>Lower resolution automatically when frames drop</span></label>
+  <label class="tg"><input type="checkbox" id="g-shadow" checked> <span>Floodlight shadows</span></label>
+  <label class="tg"><input type="checkbox" id="g-bloom" checked> <span>Glow (bloom)</span></label>
+  <label class="tg"><input type="checkbox" id="g-edges" checked> <span>White outlines</span></label>
+  <div class="gl" id="g-info" style="opacity:.55;margin-top:2px"></div>
   <h3 style="margin-top:12px">Diagnostics</h3>
   <label class="tg"><input type="checkbox" id="d-pools" checked> <span>Light pools on the ground</span></label>
-  <label class="tg"><input type="checkbox" id="d-shadow" checked> <span>Floodlight shadows</span></label>
   <label class="tg"><input type="checkbox" id="d-flood" checked> <span>Floodlight spotlights</span></label>
   <label class="tg"><input type="checkbox" id="d-sprites" checked> <span>Light dots (all point lights)</span></label>
-  <label class="tg"><input type="checkbox" id="d-bloom" checked> <span>Glow (bloom)</span></label>
-  <label class="tg"><input type="checkbox" id="d-edges" checked> <span>White outlines</span></label>
   <label class="tg"><input type="checkbox" id="d-tex" checked> <span>Apron texture</span></label>
 </section>
 <section class="ui panel" id="credits" hidden>
@@ -247,7 +256,14 @@ function terrainH(x,z){
    Renderer, scene, camera
    ========================================================= */
 const host = $('#scene');
-const DPR_MAX = Math.min(window.devicePixelRatio || 1, 1.5);
+/* graphics settings: resolution cap (a pixel budget for the drawing buffer) and frame-rate cap, remembered per device */
+const GFX = Object.assign({res: (innerWidth*innerHeight < 600000 ? '720' : '1080'), fps:60, shadow:true, bloom:true, edges:true},
+  (()=>{ try { return JSON.parse(localStorage.getItem('a380-gfx')||'{}'); } catch(e){ return {}; } })());
+const saveGFX = ()=>{ try { localStorage.setItem('a380-gfx', JSON.stringify(GFX)); } catch(e){} };
+const DPR_NATIVE = Math.min(window.devicePixelRatio || 1, 2);
+const RES_PX = {native:Infinity, '1440':2560*1440, '1080':1920*1080, '720':1280*720};
+const dprCap = ()=> Math.max(0.5, Math.min(DPR_NATIVE, Math.sqrt((RES_PX[GFX.res]||RES_PX['1080'])/(innerWidth*innerHeight))));
+let DPR_MAX = dprCap();
 let DPR = DPR_MAX;
 const renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
 renderer.setPixelRatio(DPR);
@@ -2071,7 +2087,7 @@ camera.position.set(-1400-88, 30, -62); controls.target.copy(planeFocus(new THRE
 const clock=new THREE.Clock(); let realT=0, hudT=0;
 const tmpV=new THREE.Vector3();
 function onResize(){ const w=innerWidth, h=innerHeight; renderer.setPixelRatio(DPR); if (composer && composer.setPixelRatio) composer.setPixelRatio(DPR); renderer.setSize(w,h); if(composer){ composer.setSize(w,h); } if (edgeRT){ edgeRT.setSize(Math.round(w*DPR),Math.round(h*DPR)); edgePass.uniforms.res.value.set(Math.round(w*DPR),Math.round(h*DPR)); } camera.aspect=w/h; camera.updateProjectionMatrix(); LU.uScale.value = h*DPR/(2*Math.tan(camera.fov*D2R/2)); }
-addEventListener('resize', onResize); onResize();
+addEventListener('resize', ()=>{ DPR_MAX=dprCap(); if (DPR>DPR_MAX+0.01 || !WX.autores) DPR=DPR_MAX; onResize(); }); onResize();
 
 function update(rdt){
   realT += rdt;
@@ -2215,7 +2231,10 @@ function visuals(rdt){
 }
 
 let frameNo=0, perfAcc=0, perfN=0, shadowDirty=true, pendingDPR=0, perfCool=4, perfUp=false, perfLocked=false;
-function frame(){
+let lastDraw=0;
+function frame(now){
+  if (GFX.fps && now - lastDraw < 1000/GFX.fps - 2.5){ requestAnimationFrame(frame); return; }   // frame-rate cap
+  lastDraw = now;
   const rdt=Math.min(clock.getDelta(), 0.1);
   if (pendingDPR){ DPR = pendingDPR; pendingDPR = 0; onResize(); mirrorRT.__drawn = false; shadowDirty = true; }
   update(rdt);
@@ -2233,8 +2252,9 @@ function frame(){
   perfAcc += rdt; perfN++;
   if (perfAcc > 2.0){ const fps = perfN/perfAcc; perfAcc=0; perfN=0; perfCool -= 2;
     if (perfCool <= 0 && WX.autores){
-      if (fps < 40 && DPR > 0.76){ pendingDPR = Math.max(0.75, DPR*0.85); perfCool = 6; perfLocked = perfUp; }   // stepping down after a step up: settle here
-      else if (fps > 58 && !perfLocked && DPR < DPR_MAX-0.01){ pendingDPR = Math.min(DPR_MAX, DPR*1.1); perfCool = 10; perfUp = true; }
+      const tgt = GFX.fps || 60;
+      if (fps < tgt*0.67 && DPR > 0.76){ pendingDPR = Math.max(0.75, DPR*0.85); perfCool = 6; perfLocked = perfUp; }   // stepping down after a step up: settle here
+      else if (fps > tgt*0.97 && !perfLocked && DPR < DPR_MAX-0.01){ pendingDPR = Math.min(DPR_MAX, DPR*1.1); perfCool = 10; perfUp = true; }
     } }
   requestAnimationFrame(frame);
 }
@@ -2266,7 +2286,14 @@ function frame(){
     edges:v=>{ if (edgePass) edgePass.enabled=v; },
     tex:v=>{ GM.apron.map = v ? T_CONC : null; GM.apron.needsUpdate=true; },
   };
-  for (const k in DG){ const el=B('d-'+k); el.onchange=()=>DG[k](el.checked); }
+  for (const k in DG){ const g=(k==='shadow'||k==='bloom'||k==='edges'); const el=B((g?'g-':'d-')+k); if (!el) continue;
+    if (g){ el.checked=GFX[k]!==false; if (!el.checked) DG[k](false); el.onchange=()=>{ GFX[k]=el.checked; saveGFX(); DG[k](el.checked); }; }
+    else el.onchange=()=>DG[k](el.checked); }
+  const segs=(id,key,conv)=>{ const box=B(id); const sync=()=>box.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed', String(String(GFX[key])===b.dataset.v)));
+    box.querySelectorAll('button').forEach(b=>b.onclick=()=>{ GFX[key]=conv(b.dataset.v); saveGFX(); sync(); applyGFX(); }); sync(); };
+  const gInfo=()=>{ const el=B('g-info'); if (el) el.textContent='Rendering '+Math.round(innerWidth*DPR)+' × '+Math.round(innerHeight*DPR)+(GFX.fps?' · up to '+GFX.fps+' fps':' · uncapped'); };
+  function applyGFX(){ DPR_MAX=dprCap(); perfLocked=false; perfUp=false; pendingDPR=DPR_MAX; setTimeout(gInfo,100); }
+  segs('g-res','res',v=>v); segs('g-fps','fps',v=>+v); setInterval(gInfo,1000); gInfo();
 }
 /* =========================================================
    WEATHER: wet-pavement light reflections, rain, gear spray

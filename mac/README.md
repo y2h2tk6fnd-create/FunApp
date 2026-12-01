@@ -1,8 +1,8 @@
 # A380 Night Ops for macOS (Apple silicon)
 
 A native `.app` (Electron 45, arm64) that runs the same scene as the web version (`../a380.html`) with
-everything bundled for offline use, full Retina resolution (pixel ratio up to 2; the web version caps at 1.5),
-no 60 fps browser cap on ProMotion displays, and no background throttling.
+everything bundled for offline use and no background throttling. Resolution (720p to native Retina) and frame
+rate (30, 60 or unlimited) are set in Settings → Graphics; the default is 1080p at 60 fps.
 
 ## Install
 
