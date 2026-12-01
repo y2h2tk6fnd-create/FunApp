@@ -1497,16 +1497,20 @@ const beacons=[];   // amber rotating beacons on GSE
 
 /* --- jet bridges --- */
 // small warm ceiling downlights inside a bridge segment, each with a soft additive pool on the floor
-const SPOT_POOL_TEX=canvasTex(64,64,(c,W,H)=>{ const g=c.createRadialGradient(32,32,0,32,32,32); g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(0.45,'rgba(255,255,255,0.35)'); g.addColorStop(1,'rgba(255,255,255,0)'); c.fillStyle=g; c.fillRect(0,0,W,H); });
-const SPOT_DISC_M=new THREE.MeshBasicMaterial({color:0xfff1d8});
-const SPOT_POOL_M=new THREE.MeshBasicMaterial({map:SPOT_POOL_TEX, color:0xffc890, transparent:true, opacity:0.85, blending:THREE.AdditiveBlending, depthWrite:false});
-const SPOT_WALL_M=new THREE.MeshBasicMaterial({map:SPOT_POOL_TEX, color:0xffc890, transparent:true, opacity:0.4, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide});
+const SPOT_BAND_TEX=canvasTex(8,64,(c,W,H)=>{ const g=c.createLinearGradient(0,0,0,H); g.addColorStop(0,'rgba(255,255,255,0)'); g.addColorStop(0.2,'rgba(255,255,255,0.85)'); g.addColorStop(0.5,'rgba(255,255,255,1)'); g.addColorStop(0.8,'rgba(255,255,255,0.85)'); g.addColorStop(1,'rgba(255,255,255,0)'); c.fillStyle=g; c.fillRect(0,0,W,H); });
+const SPOT_WALL_TEX=canvasTex(8,64,(c,W,H)=>{ const g=c.createLinearGradient(0,0,0,H); g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(0.6,'rgba(255,255,255,0.45)'); g.addColorStop(1,'rgba(255,255,255,0.15)'); c.fillStyle=g; c.fillRect(0,0,W,H); });
+const SPOT_DISC_M=new THREE.MeshBasicMaterial({color:0xffffff});
+const SPOT_CEIL_M=new THREE.MeshBasicMaterial({color:0xdfe5ec, side:THREE.DoubleSide});
+const SPOT_POOL_M=new THREE.MeshBasicMaterial({map:SPOT_BAND_TEX, color:0xffffff, transparent:true, opacity:0.5, blending:THREE.AdditiveBlending, depthWrite:false});
+const SPOT_WALL_M=new THREE.MeshBasicMaterial({map:SPOT_WALL_TEX, color:0xffffff, transparent:true, opacity:0.16, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide});
+// even white interior lighting for a bridge segment: lit ceiling with a row of downlights, uniform floor and wall wash
 function bridgeSpots(g, len, h, w, x0=0){
-  const n=Math.max(1,Math.round(len/2.6)), discG=new THREE.CircleGeometry(0.11,12), poolG=new THREE.PlaneGeometry(1.9,1.9), wallG=new THREE.PlaneGeometry(1.6,1.6);
+  const ce=new THREE.Mesh(new THREE.PlaneGeometry(len,w-0.3),SPOT_CEIL_M); ce.rotation.x=Math.PI/2; ce.position.set(x0,h-0.1,0); ce.userData.noEdge=true; g.add(ce);
+  const n=Math.max(1,Math.round(len/1.6)), discG=new THREE.CircleGeometry(0.1,12);
   for (let i=0;i<n;i++){ const x=x0+(i+0.5-n/2)*len/n;
-    const d=new THREE.Mesh(discG,SPOT_DISC_M); d.rotation.x=Math.PI/2; d.position.set(x,h-0.12,0); d.userData.noEdge=true; g.add(d);
-    const pl=new THREE.Mesh(poolG,SPOT_POOL_M); pl.rotation.x=-Math.PI/2; pl.position.set(x,0.3,0); pl.userData.noEdge=true; g.add(pl);
-    for (const zz of [-1,1]){ const wl=new THREE.Mesh(wallG,SPOT_WALL_M); wl.position.set(x,0.9,zz*(w/2-0.08)); wl.userData.noEdge=true; g.add(wl); } }
+    for (const zz of [-0.6,0.6]){ const d=new THREE.Mesh(discG,SPOT_DISC_M); d.rotation.x=Math.PI/2; d.position.set(x,h-0.12,zz*(w/2-0.3)); d.userData.noEdge=true; g.add(d); } }
+  const fl=new THREE.Mesh(new THREE.PlaneGeometry(len,w-0.1),SPOT_POOL_M); fl.rotation.x=-Math.PI/2; fl.position.set(x0,0.3,0); fl.userData.noEdge=true; g.add(fl);
+  for (const zz of [-1,1]){ const wl=new THREE.Mesh(new THREE.PlaneGeometry(len,h-0.5),SPOT_WALL_M); wl.position.set(x0,h/2+0.05,zz*(w/2-0.08)); wl.userData.noEdge=true; g.add(wl); }
 }
 function buildBridge(pivot, stow, doorKey, name){
   // Geneva-style apron-drive bridge: round rotunda on a single column, raised fixed link back to the pier with a
@@ -1520,7 +1524,7 @@ function buildBridge(pivot, stow, doorKey, name){
     c.lineWidth=9; c.beginPath(); for (let x=0; x<W; x+=128){ c.moveTo(x,7); c.lineTo(x+64,H-7); c.lineTo(x+128,7); } c.stroke(); });
   trussTex.wrapS=THREE.RepeatWrapping; trussTex.repeat.set(SL_REP,1);
   const sideM=new THREE.MeshStandardMaterial({map:trussTex, alphaTest:0.4, side:THREE.DoubleSide, roughness:1, metalness:0}); sideM.userData.keep=true;
-  const glazM=new THREE.MeshBasicMaterial({color:0x8a93a0, transparent:true, opacity:0.22, depthWrite:false, side:THREE.DoubleSide});
+  const glazM=new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:0.05, depthWrite:false, side:THREE.DoubleSide});
   const hidden=new THREE.MeshBasicMaterial({visible:false});
   // rotunda: drum on one round column
   const drum=cyl(2.3,2.3,3.2,bM,32); drum.position.set(pivot.x,pivot.y+1.6,pivot.z); root.add(drum);
