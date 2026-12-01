@@ -865,6 +865,11 @@ for (const x of CONNECTORS) for (let z=40; z<=165; z+=30) for (const sd of [-1,1
   const addCL=(path)=>{ for(let d=0; d<path.len; d+=15){ path.at(d,_P); if (Math.abs(_P.z)<2 && _P.x>-1380 && _P.x<240) continue; const key=Math.round(_P.x/7)+','+Math.round(_P.z/7); if(seen.has(key)) continue; seen.add(key);
       const inStrip = Math.abs(_P.z) < HOLD_Z && Math.abs(_P.z)>2; const col = inStrip ? ((Math.round(d/15)%2)? C.yellow : C.green) : C.green; AL.add(_P.x,0.1,_P.z,col,0.7); } };
   addCL(ROUTE.taxiOut); addCL(ROUTE.toGate); addCL(ROUTE.rollout);
+  // green lead-in centreline lights into every other stand: both entry arcs off taxiway A, then straight to the stop line
+  for (const gx of GATES){ if (Math.abs(gx-STAND.x)<1) continue;
+    for (const sd of [-1,1]){ const pts=rounded(pts2([[gx+sd*60,200],[gx,200],[gx,260]]),[0,50,0],2).pts; let acc=0, prev=null;
+      for (const v of pts){ if (prev){ acc+=Math.hypot(v.x-prev.x,v.z-prev.z); if (acc>=15 && v.z>204){ acc=0; AL.add(v.x,0.1,v.z,C.green,0.7); } } prev=v; } }
+    for (let z=270; z<=330; z+=15) AL.add(gx,0.1,z,C.green,0.7); }
   for (let x=-1560; x<=380; x+=15){ const key=Math.round(x/7)+','+Math.round(200/7); if(!seen.has(key)){ seen.add(key); AL.add(x,0.1,200,C.green,0.7);} }
 }
 AL.build(scene);
@@ -1109,8 +1114,11 @@ APRON.build(scene);
 const towerTop = new Lights({min:2,max:30}); const TOWER_RED = towerTop.add(-470,71.2,470,0xff2a1a,1.6); towerTop.build(scene);
 for (const [x,z,tx,tz] of [[MASTS[2][0],343,-905,300],[MASTS[3][0],343,-882,300]]){   // the two masts flanking stand 21 cast shadows
   const s=new THREE.SpotLight(0xffe7c8, 0.5, 300, 0.8, 0.7, 1); s.position.set(x,30,z); s.target.position.set(tx,0,tz); scene.add(s, s.target);
-  s.castShadow=true; s.shadow.mapSize.set(1024,1024); s.shadow.camera.near=8; s.shadow.camera.far=160; s.shadow.bias=-0.0008; s.shadow.radius=4; (window.__FLOODS=window.__FLOODS||[]).push(s);
+  s.castShadow=true; s.userData.shadow=true; s.shadow.mapSize.set(1024,1024); s.shadow.camera.near=8; s.shadow.camera.far=160; s.shadow.bias=-0.0008; s.shadow.radius=4; (window.__FLOODS=window.__FLOODS||[]).push(s);
 }
+// the other masts light their own stands the same way (no shadow maps, to keep the cost down)
+MASTS.forEach(([x,z],i)=>{ if (i===2||i===3) return;
+  const s=new THREE.SpotLight(0xffe7c8, 0.5, 300, 0.8, 0.7, 1); s.position.set(x,30,z); s.target.position.set(GATES[i]-5,0,300); scene.add(s, s.target); window.__FLOODS.push(s); });
 
 /* =========================================================
    THE A380 — "Qantas A380" glTF by zairiq (Sketchfab, CC BY 4.0), scaled to
@@ -2177,7 +2185,7 @@ function frame(){
   // diagnostics: switch individual effects off to isolate rendering issues
   const DG={
     pools:v=>{ im.visible=v; },
-    shadow:v=>{ for (const f of window.__FLOODS) f.castShadow=v; shadowDirty=true; },
+    shadow:v=>{ for (const f of window.__FLOODS) if (f.userData.shadow) f.castShadow=v; shadowDirty=true; },
     flood:v=>{ for (const f of window.__FLOODS) f.visible=v; },
     sprites:v=>{ for (const L of ALL_LIGHTS) L.points.visible=v; },
     bloom:v=>{ if (bloom) bloom.enabled=v; },
