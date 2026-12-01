@@ -919,7 +919,7 @@ const termTex = canvasTex(2048,128,(x,w,h)=>{ x.fillStyle='#0a0d13'; x.fillRect(
   const hueAt=u=>{ const st=[[0,'#ff6f7a'],[0.25,'#9ad7ff'],[0.42,'#6ff0e0'],[0.58,'#8cff8a'],[0.72,'#ffe36b'],[0.86,'#ff8a5c'],[1,'#ff5f86']];
     for (let i=1;i<st.length;i++) if (u<=st[i][0]){ const a=new THREE.Color(st[i-1][1]), b=new THREE.Color(st[i][1]); return a.lerp(b,(u-st[i-1][0])/(st[i][0]-st[i-1][0])); } return new THREE.Color(st[st.length-1][1]); };
   const glassTex=canvasTex(4096,256,(c,W,H)=>{ c.clearRect(0,0,W,H);
-    for (let px=0; px<W; px+=8){ const col=hueAt(px/W); c.fillStyle=`rgba(${col.r*255|0},${col.g*255|0},${col.b*255|0},0.22)`; c.fillRect(px,0,8,H); }
+    c.fillStyle='rgba(160,180,192,0.10)'; c.fillRect(0,0,W,H);                                                        // clear, slightly cool glass
     c.fillStyle='rgba(28,30,34,0.92)'; const fh=H/(R0-D1); for (let y=fh*0.5; y<H; y+=fh) c.fillRect(0,y,W,3);     // ~1 m louvres
     for (let x=0; x<W; x+=W/(LEN/3)) c.fillRect(x,0,2,H);                                                              // 3 m mullions
     c.fillRect(0,0,W,5); c.fillRect(0,H-5,W,5); });
@@ -939,9 +939,18 @@ const termTex = canvasTex(2048,128,(x,w,h)=>{ x.fillStyle='#0a0d13'; x.fillRect(
     plane(LEN-31,10.3,MZ+0.02,zL(MZ)-6.2,floorM);
     const bal=new THREE.Mesh(new THREE.PlaneGeometry(LEN-30,1.1), new THREE.MeshBasicMaterial({color:0xbfe6d0, transparent:true, opacity:0.25, depthWrite:false, side:THREE.DoubleSide})); bal.position.set(XC,MZ+0.55,zL(MZ)-11.45); bal.userData.noEdge=true; t.add(bal); }
   // ceiling: green-tinted panels with rows of downlights
-  const ceilTex=canvasTex(1024,128,(c,W,H)=>{ c.fillStyle='#3d5a36'; c.fillRect(0,0,W,H); c.fillStyle='#e9f7df'; for (let x=8;x<W;x+=24) for (const y of [24,64,104]){ c.beginPath(); c.arc(x,y,3.2,0,Math.PI*2); c.fill(); } });
+  const ceilTex=canvasTex(1024,128,(c,W,H)=>{ c.fillStyle='#2b2e32'; c.fillRect(0,0,W,H); c.fillStyle='#f3f1e8'; for (let x=8;x<W;x+=24) for (const y of [24,64,104]){ c.beginPath(); c.arc(x,y,3.2,0,Math.PI*2); c.fill(); } });
   ceilTex.wrapS=THREE.RepeatWrapping; ceilTex.repeat.set(LEN/60,1);
   plane(LEN-1, DEPTH-1, R0-0.1, (zA(R0)+zL(R0))/2, new THREE.MeshBasicMaterial({map:ceilTex, side:THREE.DoubleSide}), true);
+  // ceiling baffles: six solid colour zones, one per boarding gate (red at the right end seen from the apron, to pink at the left)
+  { const ZONES=[0xff3b30, 0xff8a1f, 0xffd21f, 0x3fd65a, 0x2f8cff, 0xff5fb0];
+    const bG=new THREE.BoxGeometry(0.14,0.9,1), bf=[];
+    for (let x=X0+0.8; x<X1-0.8; x+=1.25){ const zi=Math.min(5, Math.floor((x-X0)/(LEN/6)));
+      bf.push([x, R0-0.65, (zA(R0-0.65)+zL(R0-0.65))/2, DEPTH-2.5, zi]);                          // main ceiling
+      if (x>X0+15 && x<X1-15) bf.push([x, MZ-0.95, zL(MZ)-6.2, 10, zi]); }                        // under the mezzanine
+    const bi=new THREE.InstancedMesh(bG, new THREE.MeshBasicMaterial({color:0xffffff}), bf.length), col=new THREE.Color();
+    bf.forEach(([x,y,z,len,zi],i)=>{ dm.position.set(x,y,z); dm.quaternion.identity(); dm.scale.set(1,1,len); dm.updateMatrix(); bi.setMatrixAt(i,dm.matrix); col.setHex(ZONES[zi]).multiplyScalar(0.8); bi.setColorAt(i,col); });
+    t.add(bi); }
   // seating rows (green), on the departure floor and the mezzanine
   { const seatG=new THREE.BoxGeometry(2.2,0.55,0.7), seats=[];
     for (let x=X0+8; x<X1-8; x+=4.2){ if (((x-X0)%60)<10) continue; for (const z of [357.2,359.4,361.6]) seats.push([x,D1+0.3,z]); seats.push([x+1,MZ+0.3,zL(MZ)-3]); }
