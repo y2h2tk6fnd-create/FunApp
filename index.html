@@ -2211,7 +2211,7 @@ const PAVE_GLSL = `
     float r = step(abs(p.y), 38.0) * step(abs(p.x), 1575.0);
     float t = step(abs(p.y-200.0), 13.0) * step(-1560.0, p.x) * step(p.x, 380.0);
     float c = step(0.0, p.y) * step(p.y, 200.0) * (step(abs(p.x+1470.0),13.0) + step(abs(p.x+1200.0),13.0) + step(abs(p.x-300.0),13.0));
-    float a = step(-1160.0, p.x) * step(p.x, -640.0) * step(212.0, p.y) * step(p.y, 352.0);
+    float a = step(-1180.0, p.x) * step(p.x, -560.0) * step(212.0, p.y) * step(p.y, 386.0);
     return clamp(r+t+c+a, 0.0, 1.0);
   }`;
 var reflUniforms = { uWet:{value:0} };
