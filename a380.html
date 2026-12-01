@@ -873,12 +873,53 @@ const termTex = canvasTex(2048,128,(x,w,h)=>{ x.fillStyle='#0a0d13'; x.fillRect(
 });
 {
   const t=new THREE.Group(); scene.add(t);
-  const body=box(620,22,46,M.concrete); body.position.set(-900,11,373); t.add(body);
-  const roof=box(630,1.2,52,M.greyV); roof.position.set(-900,22.6,373); t.add(roof);
-  const glass=new THREE.Mesh(new THREE.PlaneGeometry(600,16), new THREE.MeshBasicMaterial({map:termTex, color:0x9a9a9a}));
-  glass.position.set(-900,10,349.9); glass.rotation.y=Math.PI; t.add(glass);
+  /* Geneva-style "Aile Est" pier: a 520 m glazed wing leaning out over the apron on inclined V columns,
+     with a thin solar-panel roof; the glazing glows in a colour gradient along its length at night. */
+  const X0=-1160, X1=-640, LEN=X1-X0, XC=(X0+X1)/2;
+  const Yf=5.0, Yt=17.0, Zb=354.0, Zt=350.0, Zback=372.0;            // upper floor slab, roof line, lean of the facade
+  const hueAt=u=>{ const st=[[0,'#ff6f7a'],[0.25,'#9ad7ff'],[0.42,'#6ff0e0'],[0.58,'#8cff8a'],[0.72,'#ffe36b'],[0.86,'#ff8a5c'],[1,'#ff5f86']];
+    for (let i=1;i<st.length;i++) if (u<=st[i][0]){ const a=new THREE.Color(st[i-1][1]), b=new THREE.Color(st[i][1]); return a.lerp(b,(u-st[i-1][0])/(st[i][0]-st[i-1][0])); } return new THREE.Color(st[st.length-1][1]); };
+  const facadeTex=canvasTex(4096,256,(c,W,H)=>{
+    for (let px=0; px<W; px+=4){ const col=hueAt(px/W); const g=c.createLinearGradient(0,0,0,H);
+      const k=0.55; g.addColorStop(0,`rgb(${col.r*255*k*0.55|0},${col.g*255*k*0.55|0},${col.b*255*k*0.55|0})`); g.addColorStop(0.55,`rgb(${col.r*255*k|0},${col.g*255*k|0},${col.b*255*k|0})`); g.addColorStop(1,`rgb(${col.r*255*k*0.8|0},${col.g*255*k*0.8|0},${col.b*255*k*0.8|0})`);
+      c.fillStyle=g; c.fillRect(px,0,4,H); }
+    // diagonal louvre fins (~2.6 m pitch) and mullions
+    c.strokeStyle='rgba(12,13,15,0.88)'; c.lineWidth=7;
+    const pitch=W/(LEN/2.6); for (let x=-H; x<W+H; x+=pitch){ c.beginPath(); c.moveTo(x,H); c.lineTo(x+H*0.55,0); c.stroke(); }
+    c.fillStyle='rgba(10,11,13,0.9)'; for (let x=0; x<W; x+=W/(LEN/13)) c.fillRect(x,0,3,H);
+    c.fillRect(0,0,W,6); c.fillRect(0,H-6,W,6);
+  });
+  const facadeMat=new THREE.MeshBasicMaterial({map:facadeTex, side:THREE.DoubleSide});
+  // leaning glazed facade (airside)
+  { const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute([X0,Yf,Zb, X1,Yf,Zb, X1,Yt,Zt, X0,Yt,Zt],3));
+    g.setAttribute('uv',new THREE.Float32BufferAttribute([1,0, 0,0, 0,1, 1,1],2)); g.setIndex([0,1,2, 0,2,3]); g.computeVertexNormals();
+    const f=new THREE.Mesh(g,facadeMat); t.add(f); }
+  // upper volume: floor slab, back wall, end walls (concrete), lit end glazing
+  const slab=box(LEN,0.8,Zback-Zb,M.concrete); slab.position.set(XC,Yf-0.4,(Zb+Zback)/2); t.add(slab);
+  const back=box(LEN,Yt-Yf,0.6,M.concrete); back.position.set(XC,(Yf+Yt)/2,Zback); t.add(back);
+  for (const xe of [X0,X1]){ const sh=new THREE.Shape(); sh.moveTo(Zb,Yf); sh.lineTo(Zback,Yf); sh.lineTo(Zback,Yt); sh.lineTo(Zt,Yt); sh.closePath();
+    const eg=new THREE.ShapeGeometry(sh); eg.rotateY(-Math.PI/2); const em=new THREE.Mesh(eg, new THREE.MeshBasicMaterial({color:hueAt(xe===X0?0:1).multiplyScalar(0.35), side:THREE.DoubleSide})); em.position.x=xe; t.add(em); }
+  // thin roof with solar panels, overhanging the facade
+  const solarTex=canvasTex(1024,64,(c,W,H)=>{ c.fillStyle='#16191f'; c.fillRect(0,0,W,H); c.fillStyle='#232a36';
+    for (let x=2;x<W;x+=16) for (let y=3;y<H-3;y+=20) c.fillRect(x,y,13,17); });
+  solarTex.wrapS=THREE.RepeatWrapping; solarTex.repeat.set(LEN/40,1);
+  const roofT=new THREE.MeshStandardMaterial({map:solarTex, roughness:1, metalness:0}); roofT.userData.keep=true;
+  const roof=new THREE.Mesh(new THREE.BoxGeometry(LEN+6,0.7,Zback-Zt+4), [M.greyV,M.greyV,roofT,M.greyV,M.greyV,M.greyV]); roof.position.set(XC,Yt+0.35,(Zt-2.5+Zback+1.5)/2); t.add(roof);
+  // inclined V columns: from a ground shoe in front of the facade up to the roof edge
+  const colM=new THREE.MeshStandardMaterial({color:0x8b9097, roughness:1, metalness:0});
+  const strut=(a,b)=>{ const d=b.clone().sub(a), L=d.length(); const m=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.34,L,10), colM);
+    m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(V3(0,1,0), d.normalize()); t.add(m); };
+  for (let x=X0+10; x<X1-4; x+=26){ const foot=V3(x,0,355.5); strut(foot, V3(x-6.5,Yt,Zt-1.6)); strut(foot, V3(x+6.5,Yt,Zt-1.6)); }
+  // recessed ground floor: dark glazing with a few lit doors, and stair/service towers at both ends
+  const gfTex=canvasTex(1024,64,(c,W,H)=>{ c.fillStyle='#0d0f12'; c.fillRect(0,0,W,H); for (let i=0;i<40;i++){ const x=Math.random()*W; c.fillStyle=Math.random()<0.5?'#d9c7a3':'#9fb4c9'; c.globalAlpha=0.35+Math.random()*0.4; c.fillRect(x,18,14,46); } c.globalAlpha=1; });
+  const gf=new THREE.Mesh(new THREE.PlaneGeometry(LEN,Yf), new THREE.MeshBasicMaterial({map:gfTex, color:0x9a9a9a})); gf.position.set(XC,Yf/2,360); gf.rotation.y=Math.PI; t.add(gf);
+  for (const xe of [X0-4, X1+4]){ const tw=box(8,22,12,M.concrete); tw.position.set(xe,11,362); t.add(tw); }
+  // the older main terminal behind the wing: lower, blockier volumes
+  for (const [x,w,h] of [[-1060,170,15],[-880,150,19],[-720,140,14]]){ const ob=box(w,h,40,M.whiteV); ob.position.set(x,h/2,396); t.add(ob); }
+  const glass={};   // (kept for code below that references the old terminal glass)
   const gate=canvasTex(512,256,(x,w,h)=>{ x.fillStyle='#10151f'; x.fillRect(0,0,w,h); x.fillStyle='#ffd34d'; x.font='700 150px Arial, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('21',w*0.3,h/2+8); x.font='600 54px Arial, sans-serif'; x.fillStyle='#e6ecf6'; x.fillText('GATE',w*0.72,h*0.5+4); });
-  const gs=new THREE.Mesh(new THREE.PlaneGeometry(10,5), new THREE.MeshBasicMaterial({map:gate})); gs.position.set(-920,19,349.6); gs.rotation.y=Math.PI; t.add(gs);
+  const gs=new THREE.Mesh(new THREE.PlaneGeometry(10,5), new THREE.MeshBasicMaterial({map:gate})); gs.position.set(-922,14.2,351.0+0.02); gs.rotation.set(-Math.atan2(4,12),Math.PI,0,'YXZ'); t.add(gs);
   // hangars
   for (const [x,z,w,d] of [[-300,360,120,70],[-140,360,120,70]]){ const hgr=box(w,26,d,M.greyV); hgr.position.set(x,13,z+d/2); t.add(hgr); }
   // tower
@@ -890,7 +931,7 @@ const termTex = canvasTex(2048,128,(x,w,h)=>{ x.fillStyle='#0a0d13'; x.fillRect(
 const VDGS = (()=>{ // visual docking guidance display on the terminal face
   const c=document.createElement('canvas'); c.width=256; c.height=384; const x=c.getContext('2d'); const tex=new THREE.CanvasTexture(c);
   const mesh=new THREE.Mesh(new THREE.PlaneGeometry(2.4,3.6), new THREE.MeshBasicMaterial({map:tex}));
-  mesh.position.set(-900,8.5,349.5); mesh.rotation.y=Math.PI; scene.add(mesh);
+  mesh.position.set(-900,8.5,352.4); mesh.rotation.set(-Math.atan2(4,12),Math.PI,0,'YXZ'); scene.add(mesh);
   let last='';
   function draw(l1,l2,col='#ffb21a', bar=-1){ const key=l1+l2+col+bar; if(key===last) return; last=key;
     x.fillStyle='#040506'; x.fillRect(0,0,256,384); x.fillStyle=col; x.textAlign='center'; x.font='700 52px "JetBrains Mono", monospace'; x.fillText(l1,128,70); x.font='700 64px "JetBrains Mono", monospace'; x.fillText(l2,128,350);
