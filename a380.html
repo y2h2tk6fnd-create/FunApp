@@ -145,7 +145,7 @@ body.clean .fig{display:none}
   <label class="tg"><input type="checkbox" id="s-glow" checked> <span>Runway lights glow onto the aircraft</span></label>
   <h3 style="margin-top:12px">Performance</h3>
   <label class="tg"><input type="checkbox" id="s-autores" checked> <span>Lower resolution automatically when frames drop</span></label>
-  <h3 style="margin-top:12px">Diagnostics (temporary)</h3>
+  <h3 style="margin-top:12px">Diagnostics</h3>
   <label class="tg"><input type="checkbox" id="d-pools" checked> <span>Light pools on the ground</span></label>
   <label class="tg"><input type="checkbox" id="d-shadow" checked> <span>Floodlight shadows</span></label>
   <label class="tg"><input type="checkbox" id="d-flood" checked> <span>Floodlight spotlights</span></label>
@@ -2012,17 +2012,23 @@ function frame(){
 }
 /* soft light pools: every airfield light washes the ground around it */
 {
-  const tex=canvasTex(128,128,(x,w,h)=>{ const gr=x.createRadialGradient(64,64,0,64,64,64); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(.18,'rgba(255,255,255,.5)'); gr.addColorStop(.55,'rgba(255,255,255,.12)'); gr.addColorStop(1,'rgba(255,255,255,0)'); x.fillStyle=gr; x.fillRect(0,0,w,h); });
-  const pm=new THREE.MeshBasicMaterial({map:tex, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending});
-  const pg=new THREE.PlaneGeometry(1,1); pg.rotateX(-Math.PI/2);
   const items=[];
   for (let i=0;i<AL.s.length;i++) items.push([AL.p[i*3], AL.p[i*3+2], AL.base[i], 5+AL.s[i]*5, 0.16]);
   for (let i=0;i<APRON.s.length;i+=4) items.push([APRON.p[i*3]+1.5, APRON.p[i*3+2]+(APRON.p[i*3+2]>300?-22:22), APRON.base[i], 85, 0.32]);
   if (ARC) for (let i=0;i<ARC.s.length;i++) items.push([ARC.p[i*3], ARC.p[i*3+2], ARC.base[i], 7.5, 0.55]);
-  const im=new THREE.InstancedMesh(pg, pm, items.length), dm=new THREE.Object3D(), col=new THREE.Color();
-  items.forEach(([x,z,c,r,k],i)=>{ dm.position.set(x,0.06,z); dm.scale.set(r*2,1,r*2); dm.updateMatrix(); im.setMatrixAt(i,dm.matrix); col.copy(c).multiplyScalar(k); im.setColorAt(i,col); });
+  // one merged, non-instanced mesh: a quad per pool with per-vertex colour, falloff computed in the shader
+  const P=new Float32Array(items.length*12), Q=new Float32Array(items.length*8), Cc=new Float32Array(items.length*12), I=new Uint32Array(items.length*6);
+  const crn=[[-1,-1],[1,-1],[1,1],[-1,1]];
+  items.forEach(([x,z,c,r,k],n)=>{ for (let q=0;q<4;q++){ const v=n*4+q; P[v*3]=x+crn[q][0]*r; P[v*3+1]=0.06; P[v*3+2]=z+crn[q][1]*r; Q[v*2]=crn[q][0]; Q[v*2+1]=crn[q][1]; Cc[v*3]=c.r*k; Cc[v*3+1]=c.g*k; Cc[v*3+2]=c.b*k; }
+    I.set([n*4,n*4+2,n*4+1, n*4,n*4+3,n*4+2], n*6); });
+  const pgm=new THREE.BufferGeometry(); pgm.setAttribute('position',new THREE.BufferAttribute(P,3)); pgm.setAttribute('aQ',new THREE.BufferAttribute(Q,2)); pgm.setAttribute('aC',new THREE.BufferAttribute(Cc,3)); pgm.setIndex(new THREE.BufferAttribute(I,1));
+  const pm=new THREE.ShaderMaterial({ transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide,
+    vertexShader:`attribute vec2 aQ; attribute vec3 aC; varying vec2 vQ; varying vec3 vC; void main(){ vQ=aQ; vC=aC; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader:`varying vec2 vQ; varying vec3 vC; void main(){ float r=length(vQ); if (r>=1.0) discard;
+      float f = exp(-r*r*7.0)*0.75 + (1.0-r)*(1.0-r)*0.2; gl_FragColor=vec4(vC*f,1.0); }` });
+  const im=new THREE.Mesh(pgm, pm);
   im.frustumCulled=false; im.renderOrder=-20; im.userData.noEdge=true; scene.add(im);
-  // temporary diagnostics: switch individual effects off to isolate a rendering artifact
+  // diagnostics: switch individual effects off to isolate rendering issues
   const DG={
     pools:v=>{ im.visible=v; },
     shadow:v=>{ for (const f of window.__FLOODS) f.castShadow=v; shadowDirty=true; },
