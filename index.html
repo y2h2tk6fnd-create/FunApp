@@ -1497,24 +1497,68 @@ const beacons=[];   // amber rotating beacons on GSE
 
 /* --- jet bridges --- */
 function buildBridge(pivot, stow, doorKey, name){
+  // Geneva-style apron-drive bridge: round rotunda on a single column, raised fixed link back to the pier with a
+  // service stair, telescoping tunnels with open Warren-truss side walls, round-nosed cab, A-frame drive leg
   const root=new THREE.Group(); standGroup.add(root);
-  const rot=cyl(2.4,2.4,pivot.y+3.2,M.bridge,24); rot.position.set(pivot.x,(pivot.y+3.2)/2,pivot.z); root.add(rot);
+  const bM=new THREE.MeshStandardMaterial({color:0x5b6068, roughness:1, metalness:0}); bM.userData.keep=true;
+  const dM=new THREE.MeshStandardMaterial({color:0x3a3e44, roughness:1, metalness:0}); dM.userData.keep=true;
+  const SL_REP=1;
+  const trussTex=canvasTex(512,128,(c,W,H)=>{ c.clearRect(0,0,W,H); c.strokeStyle='#9aa0a8'; c.lineCap='round';
+    c.lineWidth=12; c.beginPath(); c.moveTo(0,7); c.lineTo(W,7); c.moveTo(0,H-7); c.lineTo(W,H-7); c.stroke();
+    c.lineWidth=9; c.beginPath(); for (let x=0; x<W; x+=128){ c.moveTo(x,7); c.lineTo(x+64,H-7); c.lineTo(x+128,7); } c.stroke(); });
+  trussTex.wrapS=THREE.RepeatWrapping; trussTex.repeat.set(SL_REP,1);
+  const sideM=new THREE.MeshStandardMaterial({map:trussTex, alphaTest:0.4, side:THREE.DoubleSide, roughness:1, metalness:0}); sideM.userData.keep=true;
+  const glazM=new THREE.MeshBasicMaterial({color:0x8a93a0, transparent:true, opacity:0.22, depthWrite:false, side:THREE.DoubleSide});
+  const hidden=new THREE.MeshBasicMaterial({visible:false});
+  // rotunda: drum on one round column
+  const drum=cyl(2.3,2.3,3.2,bM,32); drum.position.set(pivot.x,pivot.y+1.6,pivot.z); root.add(drum);
+  const drumCap=cyl(2.45,2.45,0.25,dM,32); drumCap.position.set(pivot.x,pivot.y+3.3,pivot.z); root.add(drumCap);
+  const colR=cyl(0.42,0.5,pivot.y,dM,16); colR.position.set(pivot.x,pivot.y/2,pivot.z); root.add(colR);
+  const foot=cyl(0.9,0.9,0.2,dM,16); foot.position.set(pivot.x,0.1,pivot.z); root.add(foot);
+  // fixed link from the rotunda back to the pier deck (+x_l), on one column, with a service stair beside it
+  { const x0=pivot.x+2.2, x1=54.5, L=x1-x0, y0=pivot.y, y1=6.0, mid=(x0+x1)/2;
+    const lk=new THREE.Group(); lk.position.set(mid,(y0+y1)/2,pivot.z); lk.rotation.z=Math.atan2(y1-y0,L); root.add(lk);
+    const len=Math.hypot(L,y1-y0);
+    const fl=box(len,0.3,2.9,bM); fl.position.y=0.15; lk.add(fl);
+    const rf=box(len,0.25,3.1,dM); rf.position.y=3.0; lk.add(rf);
+    for (const zz of [-1.45,1.45]){ const sd=new THREE.Mesh(new THREE.PlaneGeometry(len,2.7), sideM); sd.position.set(0,1.6,zz); lk.add(sd);
+      const gz=new THREE.Mesh(new THREE.PlaneGeometry(len,2.4), glazM); gz.position.set(0,1.6,zz*0.97); gz.userData.noEdge=true; lk.add(gz); }
+    const lc=cyl(0.32,0.38,(y0+y1)/2,dM,12); lc.position.set(mid,(y0+y1)/4,pivot.z); root.add(lc);
+    // service stair tower beside the rotunda: four posts, switchback flights with rails, landings each half level
+    { const tx=pivot.x+1.2, tz=pivot.z-3.9, h=pivot.y, TW=4.2, TD=2.6, n=Math.max(2,Math.round(h/2.8)), dh=h/n;
+      for (const [px,pz] of [[-TW/2,-TD/2],[TW/2,-TD/2],[-TW/2,TD/2],[TW/2,TD/2]]){ const p=box(0.14,h+1.1,0.14,dM); p.position.set(tx+px,(h+1.1)/2,tz+pz); root.add(p); }
+      for (let i=0;i<n;i++){ const y0=i*dh, side=(i%2?1:-1), zz=tz+side*TD/4, run=TW-1.2, x0=tx+(i%2?TW/2-0.6:-TW/2+0.6), x1=tx+(i%2?-TW/2+0.6:TW/2-0.6);
+        const L=Math.hypot(run,dh), ang=Math.atan2(dh,(x1-x0));
+        const f=box(L,0.12,TD/2-0.1,dM); f.position.set((x0+x1)/2,y0+dh/2,zz); f.rotation.z=ang; root.add(f);
+        const steps=Math.round(dh/0.18); for (let k=0;k<steps;k+=2){ const t=(k+0.5)/steps; const st=box(0.08,0.05,TD/2-0.15,bM); st.position.set(x0+(x1-x0)*t,y0+dh*t+0.09,zz); root.add(st); }
+        const rl=box(L,0.05,0.05,bM); rl.position.set((x0+x1)/2,y0+dh/2+1.0,zz+side*(TD/4-0.05)); rl.rotation.z=ang; root.add(rl);
+        const ld=box(0.9,0.12,TD,dM); ld.position.set(i%2?tx-TW/2+0.45:tx+TW/2-0.45,y0+dh,tz); root.add(ld); }
+      const top=box(TW,0.12,TD,dM); top.position.set(tx,h,tz); root.add(top);
+      const hr=box(TW,0.05,0.05,bM); hr.position.set(tx,h+1.05,tz-TD/2); root.add(hr); }
+  }
+  // telescoping tunnels: floor, roof, open truss side walls with faint warm glazing behind
   const tunnel=new THREE.Group(); tunnel.position.copy(pivot); root.add(tunnel);
-  const winT=canvasTex(256,64,(x,w,h)=>{ x.fillStyle='#7d8590'; x.fillRect(0,0,w,h); for(let i=0;i<4;i++){ x.fillStyle='#ffd9a0'; x.fillRect(10+i*62,18,44,22);} x.fillStyle='#5f6670'; x.fillRect(0,54,w,10); });
-  winT.wrapS=THREE.RepeatWrapping; winT.repeat.set(3,1);
-  const winE=canvasTex(256,64,(x,w,h)=>{ x.fillStyle='#000'; x.fillRect(0,0,w,h); for(let i=0;i<4;i++){ x.fillStyle='#ffd9a0'; x.fillRect(10+i*62,18,44,22);} }); winE.wrapS=THREE.RepeatWrapping; winE.repeat.set(3,1);
-  const side=new THREE.MeshStandardMaterial({map:winT, emissive:0xffffff, emissiveMap:winE, emissiveIntensity:1.2, roughness:.5, metalness:.3});
-  const secs=[]; const SL=13; const dims=[[3.0,2.8],[3.2,3.0],[3.4,3.2]];
-  for (const [w,h] of dims){ const m=new THREE.Mesh(new THREE.BoxGeometry(SL,h,w), [M.bridge,M.bridge,M.bridge,M.bridge,side,side]); tunnel.add(m); secs.push({m,h}); }
+  const secs=[]; const SL=13; const dims=[[2.8,2.7],[3.0,2.85],[3.2,3.0]];
+  for (const [w,h] of dims){ const g=new THREE.Group(); tunnel.add(g);
+    const fl=box(SL,0.28,w,bM); fl.position.y=0.14; g.add(fl);
+    const rf=box(SL,0.22,w+0.15,dM); rf.position.y=h; g.add(rf);
+    for (const zz of [-w/2,w/2]){ const sd=new THREE.Mesh(new THREE.PlaneGeometry(SL,h-0.2), sideM); sd.position.set(0,h/2,zz); g.add(sd);
+      const gz=new THREE.Mesh(new THREE.PlaneGeometry(SL,h-0.45), glazM); gz.position.set(0,h/2,zz*0.96); gz.userData.noEdge=true; g.add(gz); }
+    secs.push({m:g,h:0}); }
+  // cab: square body with a rounded nose toward the aircraft, dark bellows, small canopy
   const cab=new THREE.Group(); root.add(cab);
-  const cb=box(3.2,3.1,3.6,M.bridge); cb.position.set(0,1.55,0); cab.add(cb);
-  const bel=box(0.8,2.9,3.2,M.blackV); bel.position.set(1.9,1.5,0); cab.add(bel);
-  const cw=new THREE.Mesh(new THREE.PlaneGeometry(2.6,0.9), new THREE.MeshBasicMaterial({color:0xffd9a0})); cw.position.set(0,2.2,1.81); cab.add(cw);
-  const cw2=cw.clone(); cw2.position.z=-1.81; cw2.rotation.y=Math.PI; cab.add(cw2);
+  const cb=box(2.6,3.0,3.5,bM); cb.position.set(-0.3,1.5,0); cab.add(cb);
+  const nose=new THREE.Mesh(new THREE.CylinderGeometry(1.75,1.75,3.0,24,1,false,0,Math.PI), bM); nose.position.set(0.2,1.5,0); cab.add(nose);
+  const bel=box(0.6,2.8,3.0,new THREE.MeshStandardMaterial({color:0x15171a, roughness:1})); bel.position.set(2.0,1.45,0); cab.add(bel);
+  const cw=new THREE.Mesh(new THREE.PlaneGeometry(1.4,0.55), new THREE.MeshBasicMaterial({color:0xffd9a0})); cw.position.set(-0.5,2.15,1.76); cab.add(cw);
+  const cw2=cw.clone(); cw2.position.z=-1.76; cw2.rotation.y=Math.PI; cab.add(cw2);
+  // drive leg: A-frame from the tunnel sides down to a two-wheel bogie
   const col=new THREE.Group(); root.add(col);
-  const post1=box(0.35,1,0.35,M.greyV), post2=post1.clone(); post1.position.z=-1.0; post2.position.z=1.0; col.add(post1,post2);
-  const axle=box(0.5,0.4,3.0,M.blackV); axle.position.y=0.6; col.add(axle);
-  for (const z of [-1.2,1.2]){ const tg=new THREE.CylinderGeometry(0.55,0.55,0.45,16); tg.rotateX(Math.PI/2); const w=new THREE.Mesh(tg,M.tyre); w.position.set(0,0.55,z); col.add(w); }
+  const legG=new THREE.CylinderGeometry(0.16,0.16,1,10);
+  const leg1=new THREE.Mesh(legG,dM), leg2=new THREE.Mesh(legG,dM); col.add(leg1,leg2);
+  const post1=leg1, post2=leg2;
+  const axle=box(0.6,0.45,2.0,dM); axle.position.y=0.75; col.add(axle);
+  for (const z of [-0.85,0.85]){ const tg=new THREE.CylinderGeometry(0.55,0.55,0.45,16); tg.rotateX(Math.PI/2); const w=new THREE.Mesh(tg,M.tyre); w.position.set(0,0.55,z); col.add(w); }
   const bl=vehLights(cab,[[0,3.3,0,0xff1a10,0.4]]);
   // docked geometry from the door
   const door=AC.doors[doorKey]; const c=door.center; const nh=V3(c.n.x,0,c.n.z).normalize();
@@ -1530,7 +1574,9 @@ function buildBridge(pivot, stow, doorKey, name){
     const cy=lerpAng(yaw, dock.cab, smooth(clamp(p*1.3-0.3,0,1)));
     cab.rotation.y=cy; cab.position.copy(Ep).addScaledVector(V3(Math.cos(cy),0,-Math.sin(cy)),1.7); cab.position.y=h-0.05;
     const f=0.74; const Cp=pivot.clone().addScaledVector(dir,L*f); const ch=pivot.y+dh*f;
-    col.position.set(Cp.x,0,Cp.z); col.rotation.y=yaw; post1.scale.y=post2.scale.y=Math.max(0.2,ch-0.6); post1.position.y=post2.position.y=0.6+(ch-0.6)/2;
+    col.position.set(Cp.x,0,Cp.z); col.rotation.y=yaw;
+    for (const [lg,sz] of [[leg1,-1],[leg2,1]]){ const a=V3(0,ch,sz*1.45), b=V3(0,0.95,sz*0.45), d=a.clone().sub(b);
+      lg.position.copy(a).add(b).multiplyScalar(0.5); lg.scale.set(1,d.length(),1); lg.quaternion.setFromUnitVectors(V3(0,1,0), d.normalize()); }
   };
   B.set(0); B.lights=bl;
   return B;
@@ -2379,7 +2425,7 @@ applyWeather();
 refreshUI();
 loadingEl.remove();
 requestAnimationFrame(frame);
-window.__a380 = {GLOW, updateUnderGlow, mirrorRT, renderer, get wetMat(){ return wetMat; }, setDPR(v){ pendingDPR=v; }, getDPR(){ return DPR; }, AL, get refl(){ return {u:reflUniforms, n:ALL_LIGHTS.length, wx:WX}; }, get composer(){return composer}, set composer(v){composer=v}, charcoalize, setGear, ac, AC, SVC, TUG, tasks, standGroup, setView, ROUTE, camera, controls, setRate(r){rate=r;}, get view(){return view}, set view(v){view=v}};
+window.__a380 = {GLOW, updateUnderGlow, mirrorRT, renderer, get wetMat(){ return wetMat; }, setDPR(v){ pendingDPR=v; }, getDPR(){ return DPR; }, AL, get refl(){ return {u:reflUniforms, n:ALL_LIGHTS.length, wx:WX}; }, get composer(){return composer}, set composer(v){composer=v}, charcoalize, setGear, ac, AC, BRIDGES, SVC, TUG, tasks, standGroup, setView, ROUTE, camera, controls, setRate(r){rate=r;}, get view(){return view}, set view(v){view=v}};
 })();
 </script>
 
