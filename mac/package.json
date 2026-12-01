@@ -1,0 +1,15 @@
+{
+  "name": "a380-night-ops",
+  "productName": "A380 Night Ops",
+  "version": "1.0.0",
+  "description": "A380 night operations scene as a native Apple silicon app",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "build": "bash build.sh"
+  },
+  "devDependencies": {
+    "electron": "45.3.2",
+    "@electron/packager": "20.3.0"
+  }
+}
