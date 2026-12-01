@@ -1497,20 +1497,21 @@ const beacons=[];   // amber rotating beacons on GSE
 
 /* --- jet bridges --- */
 // small warm ceiling downlights inside a bridge segment, each with a soft additive pool on the floor
-const SPOT_BAND_TEX=canvasTex(8,64,(c,W,H)=>{ const g=c.createLinearGradient(0,0,0,H); g.addColorStop(0,'rgba(255,255,255,0)'); g.addColorStop(0.2,'rgba(255,255,255,0.85)'); g.addColorStop(0.5,'rgba(255,255,255,1)'); g.addColorStop(0.8,'rgba(255,255,255,0.85)'); g.addColorStop(1,'rgba(255,255,255,0)'); c.fillStyle=g; c.fillRect(0,0,W,H); });
-const SPOT_WALL_TEX=canvasTex(8,64,(c,W,H)=>{ const g=c.createLinearGradient(0,0,0,H); g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(0.6,'rgba(255,255,255,0.45)'); g.addColorStop(1,'rgba(255,255,255,0.15)'); c.fillStyle=g; c.fillRect(0,0,W,H); });
-const SPOT_DISC_M=new THREE.MeshBasicMaterial({color:0xffffff});
-const SPOT_CEIL_M=new THREE.MeshBasicMaterial({color:0xdfe5ec, side:THREE.DoubleSide});
-const SPOT_POOL_M=new THREE.MeshBasicMaterial({map:SPOT_BAND_TEX, color:0xffffff, transparent:true, opacity:0.5, blending:THREE.AdditiveBlending, depthWrite:false});
-const SPOT_WALL_M=new THREE.MeshBasicMaterial({map:SPOT_WALL_TEX, color:0xffffff, transparent:true, opacity:0.16, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide});
-// even white interior lighting for a bridge segment: lit ceiling with a row of downlights, uniform floor and wall wash
+// bridge interior: opaque self-lit floor (soft downlight pools baked in) and ceiling, so nested tunnel sections
+// never stack light as they telescope; levels matched to the terminal floor
+const SPOT_FLOOR_TEX=canvasTex(128,64,(c,W,H)=>{ c.fillStyle='#55595e'; c.fillRect(0,0,W,H);
+  for (const zz of [0.3,0.7]){ const g=c.createRadialGradient(W/2,H*zz,1,W/2,H*zz,36); g.addColorStop(0,'rgba(225,230,235,0.5)'); g.addColorStop(1,'rgba(225,230,235,0)'); c.fillStyle=g; c.fillRect(0,0,W,H); } });
+SPOT_FLOOR_TEX.wrapS=THREE.RepeatWrapping;
+const SPOT_DISC_M=new THREE.MeshBasicMaterial({color:0xf4f6f8});
+const SPOT_CEIL_M=new THREE.MeshBasicMaterial({color:0x7b8086, side:THREE.DoubleSide});
 function bridgeSpots(g, len, h, w, x0=0){
+  const n=Math.max(1,Math.round(len/1.6));
   const ce=new THREE.Mesh(new THREE.PlaneGeometry(len,w-0.3),SPOT_CEIL_M); ce.rotation.x=Math.PI/2; ce.position.set(x0,h-0.1,0); ce.userData.noEdge=true; g.add(ce);
-  const n=Math.max(1,Math.round(len/1.6)), discG=new THREE.CircleGeometry(0.1,12);
+  const ft=SPOT_FLOOR_TEX.clone(); ft.needsUpdate=true; ft.repeat.set(n,1);
+  const fl=new THREE.Mesh(new THREE.PlaneGeometry(len,w-0.1),new THREE.MeshBasicMaterial({map:ft})); fl.rotation.x=-Math.PI/2; fl.position.set(x0,0.29,0); fl.userData.noEdge=true; g.add(fl);
+  const discG=new THREE.CircleGeometry(0.09,12);
   for (let i=0;i<n;i++){ const x=x0+(i+0.5-n/2)*len/n;
     for (const zz of [-0.6,0.6]){ const d=new THREE.Mesh(discG,SPOT_DISC_M); d.rotation.x=Math.PI/2; d.position.set(x,h-0.12,zz*(w/2-0.3)); d.userData.noEdge=true; g.add(d); } }
-  const fl=new THREE.Mesh(new THREE.PlaneGeometry(len,w-0.1),SPOT_POOL_M); fl.rotation.x=-Math.PI/2; fl.position.set(x0,0.3,0); fl.userData.noEdge=true; g.add(fl);
-  for (const zz of [-1,1]){ const wl=new THREE.Mesh(new THREE.PlaneGeometry(len,h-0.5),SPOT_WALL_M); wl.position.set(x0,h/2+0.05,zz*(w/2-0.08)); wl.userData.noEdge=true; g.add(wl); }
 }
 function buildBridge(pivot, stow, doorKey, name){
   // Geneva-style apron-drive bridge: round rotunda on a single column, raised fixed link back to the pier with a
@@ -1532,7 +1533,7 @@ function buildBridge(pivot, stow, doorKey, name){
   const colR=cyl(0.42,0.5,pivot.y,dM,16); colR.position.set(pivot.x,pivot.y/2,pivot.z); root.add(colR);
   const foot=cyl(0.9,0.9,0.2,dM,16); foot.position.set(pivot.x,0.1,pivot.z); root.add(foot);
   // fixed link from the rotunda back to the pier deck (+x_l), on one column, with a service stair beside it
-  { const x0=pivot.x+2.2, x1=54.5, L=x1-x0, y0=pivot.y, y1=6.0, mid=(x0+x1)/2;
+  { const x0=pivot.x+1.6, x1=56.0, L=x1-x0, y0=pivot.y, y1=6.0, mid=(x0+x1)/2;
     const lk=new THREE.Group(); lk.position.set(mid,(y0+y1)/2,pivot.z); lk.rotation.z=Math.atan2(y1-y0,L); root.add(lk);
     const len=Math.hypot(L,y1-y0);
     const fl=box(len,0.3,2.9,bM); fl.position.y=0.15; lk.add(fl);
@@ -1540,6 +1541,9 @@ function buildBridge(pivot, stow, doorKey, name){
     for (const zz of [-1.45,1.45]){ const sd=new THREE.Mesh(new THREE.PlaneGeometry(len,2.7), sideM); sd.position.set(0,1.6,zz); lk.add(sd);
       const gz=new THREE.Mesh(new THREE.PlaneGeometry(len,2.4), glazM); gz.position.set(0,1.6,zz*0.97); gz.userData.noEdge=true; lk.add(gz); }
     bridgeSpots(lk, len, 3.0, 2.9);
+    { const py=y0+(y1-y0)*((53.6-x0)/L); const pf=new THREE.Group(); pf.position.set(53.6,py,pivot.z); pf.rotation.z=Math.atan2(y1-y0,L); root.add(pf);
+      for (const zz of [-1.75,1.75]){ const jb=box(1.8,3.7,0.5,dM); jb.position.set(0,1.6,zz); pf.add(jb); }
+      const hd=box(1.8,0.6,4.0,dM); hd.position.set(0,3.4,0); pf.add(hd); const sl=box(1.8,0.35,4.0,dM); sl.position.set(0,-0.05,0); pf.add(sl); }
     const lc=cyl(0.32,0.38,(y0+y1)/2,dM,12); lc.position.set(mid,(y0+y1)/4,pivot.z); root.add(lc);
     // service stair tower beside the rotunda: four posts, switchback flights with rails, landings each half level
     { const tx=pivot.x+1.2, tz=pivot.z-3.9, h=pivot.y, TW=4.2, TD=2.6, n=Math.max(2,Math.round(h/2.8)), dh=h/n;
