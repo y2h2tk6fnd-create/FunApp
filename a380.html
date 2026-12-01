@@ -2061,15 +2061,28 @@ const wetMat = new THREE.ShaderMaterial({
   vertexShader:`varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
   fragmentShader: PAVE_GLSL + `
     uniform sampler2D tM; uniform mat4 uTex; uniform float uWet, uLen; varying vec3 vW;
+    float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+    float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+      return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
     void main(){
       if (uWet < 0.5 || onPave(vW.xz) < 0.5) discard;
-      vec4 mp = uTex * vec4(vW, 1.0); vec2 uv = mp.xy / mp.w;
+      // asphalt microtexture: aggregate poking through the water film (fixed to the ground)
+      vec2 wp = vW.xz;
+      float g1 = vn(wp*9.0), g2 = vn(wp*23.0+7.1), g3 = vn(wp*61.0+3.7);
+      float grain = g1*0.5 + g2*0.33 + g3*0.17;                     // 0..1, fine stones
+      float puddle = smoothstep(0.35, 0.75, vn(wp*0.35+1.3)*0.7 + vn(wp*1.4)*0.3);   // smoother wetter patches
+      vec4 mp0 = uTex * vec4(vW, 1.0); float dpx = 1.0/max(1.0, mp0.w*0.02);
+      vec2 jit = (vec2(vn(wp*17.0), vn(wp*17.0+11.0)) - 0.5) * mix(0.012, 0.004, puddle) * dpx;
+      vec4 mp = mp0; vec2 uv = mp.xy / mp.w + jit;
       vec3 acc = vec3(0.0); float ws = 0.0;
       for (int i=-10; i<=10; i++){ float t = float(i)/10.0; float w = exp(-t*t*3.5); acc += texture2D(tM, uv + vec2(0.0, t*uLen)).rgb * w; ws += w; }
       acc += texture2D(tM, uv).rgb * 0.6;                 // a sharper core right at the mirror image
       float occ = texture2D(tM, uv).a;                     // this pavement point reflects a solid object: no light leaks in
       vec3 r = acc / ws * 3.2;
       r = r / (1.0 + r*0.9);                              // highlight roll-off: bright, never blown out
+      // stone tops break the reflection into fine speckle; puddle patches stay more mirror-like
+      float film = mix(0.55 + 0.45*smoothstep(0.25, 0.7, grain), 0.95, puddle);
+      r *= film * (0.9 + 0.2*g3);
       gl_FragColor = vec4(r * 0.75 * (1.0 - occ), 1.0);
     }`
 });
