@@ -600,8 +600,24 @@ function noiseTex(base, varAmt, size=256, speck=0){
   });
 }
 function rep(t){ t.wrapS=t.wrapT=THREE.RepeatWrapping; return t; }
-const T_ASPH = rep(noiseTex([46,48,52],22,256,0.01));
-const T_CONC = rep(noiseTex([92,95,100],12,256,0));
+/* pavement: fine, neutral-grey aggregate grain (per-texel noise, ~1.5 cm at the tile scale) plus a very soft
+   large-scale mottling, so the surface reads as asphalt/concrete at any distance without blotches or hot spots */
+function paveTex(base, grain, mottle){
+  const N=512;
+  return canvasTex(N,N,(x,w,h)=>{
+    const img=x.createImageData(w,h), d=img.data;
+    const lo=new Float32Array(17*17); for (let i=0;i<lo.length;i++) lo[i]=Math.random()*2-1;      // tileable low-frequency field
+    const LF=(u,v)=>{ const gx=u*16, gy=v*16, ix=Math.floor(gx), iy=Math.floor(gy), fx=gx-ix, fy=gy-iy, s=t=>t*t*(3-2*t);
+      const g=(a,b)=>lo[((b%16+16)%16)*17+((a%16+16)%16)];
+      return (g(ix,iy)*(1-s(fx))+g(ix+1,iy)*s(fx))*(1-s(fy)) + (g(ix,iy+1)*(1-s(fx))+g(ix+1,iy+1)*s(fx))*s(fy); };
+    for (let yy=0; yy<h; yy++) for (let xx=0; xx<w; xx++){
+      const v = base + (Math.random()-0.5)*grain + LF(xx/w,yy/h)*mottle;
+      const k=(yy*w+xx)*4; d[k]=d[k+1]=d[k+2]=clamp(v,0,255); d[k+3]=255; }
+    x.putImageData(img,0,0); });
+}
+const T_ASPH = rep(paveTex(50, 16, 5));
+const T_CONC = rep(paveTex(80, 12, 6));
+T_ASPH.anisotropy = T_CONC.anisotropy = 8;
 const T_GRASS = rep(noiseTex([16,24,17],14,256));
 function groundMat(tex, color, emissive=0x000000){ return new THREE.MeshStandardMaterial({map:tex, color, roughness:.95, metalness:0, depthWrite:false, depthTest:false, emissive}); }
 const GM = {
@@ -611,7 +627,7 @@ const GM = {
   twy: groundMat(T_ASPH, 0xdddddd, 0x040506),
   apron: groundMat(T_CONC, 0xa8acb2, 0x060709),
 };
-function groundRect(x0,x1,z0,z1,mat,order,tile=24,y=0){
+function groundRect(x0,x1,z0,z1,mat,order,tile=8,y=0){
   const w=x1-x0, d=z1-z0; const g=new THREE.PlaneGeometry(w,d); g.rotateX(-Math.PI/2);
   const uv=g.attributes.uv; for(let i=0;i<uv.count;i++) uv.setXY(i, uv.getX(i)*w/tile, uv.getY(i)*d/tile);
   const m=new THREE.Mesh(g,mat); m.position.set((x0+x1)/2, y, (z0+z1)/2); m.renderOrder=order; scene.add(m); return m;
@@ -646,8 +662,8 @@ groundRect(RWY.x0-75, RWY.x1+75, -RWY.half, RWY.half, GM.rwy, -40);
 // taxiway A + connectors + apron
 groundRect(-1560, 380, 200-12, 200+12, GM.twy, -45);
 for (const x of CONNECTORS) groundRect(x-12, x+12, 0, 200, GM.twy, -45);
-groundRect(-1180, -560, 212, 386, GM.apron, -44, 30);      // apron incl. the paved arcade under the pier
-groundRect(-912, -888, 188, 212, GM.apron, -44, 30);
+groundRect(-1180, -560, 212, 386, GM.apron, -44, 8);      // apron incl. the paved arcade under the pier
+groundRect(-912, -888, 188, 212, GM.apron, -44, 8);
 
 /* ---------- Ground marking batches ---------- */
 class QB {
@@ -945,15 +961,15 @@ const termTex = canvasTex(2048,128,(x,w,h)=>{ x.fillStyle='#0a0d13'; x.fillRect(
       if (x>X0+15 && x<X1-15) bf.push([x, MZ-0.95, zL(MZ)-6.2, 10, zi]); }                        // under the mezzanine
     const bi=new THREE.InstancedMesh(bG, new THREE.MeshBasicMaterial({color:0xffffff}), bf.length), col=new THREE.Color();
     bf.forEach(([x,y,z,len,zi],i)=>{ dm.position.set(x,y,z); dm.quaternion.identity(); dm.scale.set(1,1,len); dm.updateMatrix(); bi.setMatrixAt(i,dm.matrix); col.setHex(ZONES[zi]).multiplyScalar(0.8); bi.setColorAt(i,col); });
-    bi.userData.noMirror=true; t.add(bi); }
+    t.add(bi); }
   // seating rows (green), on the departure floor and the mezzanine
   { const seatG=new THREE.BoxGeometry(2.2,0.55,0.7), seats=[];
     for (let x=X0+8; x<X1-8; x+=4.2){ if (((x-X0)%60)<10) continue; for (const z of [357.2,359.4,361.6]) seats.push([x,D1+0.3,z]); seats.push([x+1,MZ+0.3,zL(MZ)-3]); }
     const si=new THREE.InstancedMesh(seatG, new THREE.MeshBasicMaterial({color:0x58773e}), seats.length);
-    seats.forEach(([x,y,z],i)=>{ dm.position.set(x,y,z); dm.quaternion.identity(); dm.scale.set(1,1,1); dm.updateMatrix(); si.setMatrixAt(i,dm.matrix); }); si.userData.noMirror=true; t.add(si); }
+    seats.forEach(([x,y,z],i)=>{ dm.position.set(x,y,z); dm.quaternion.identity(); dm.scale.set(1,1,1); dm.updateMatrix(); si.setMatrixAt(i,dm.matrix); }); t.add(si); }
   // service cores (white) and internal diagonal bracing in the section plane
   const coreM=new THREE.MeshBasicMaterial({color:0xc9ced2});
-  for (let x=X0+30; x<X1-20; x+=60){ const cr=box(7,MZ-D1,6,coreM); cr.position.set(x,(D1+MZ)/2,367); cr.userData.noMirror=true; t.add(cr);
+  for (let x=X0+30; x<X1-20; x+=60){ const cr=box(7,MZ-D1,6,coreM); cr.position.set(x,(D1+MZ)/2,367); t.add(cr);
     beam(V3(x+26,D1+0.3,zL(D1)-1.5), V3(x+26,R0-0.3,zA(R0)+2.5), 0.3, new THREE.MeshBasicMaterial({color:0x7b8188})); }
   // louvred grey end walls (parallelogram) and full-height louvred service towers
   const louvreTex=canvasTex(256,512,(c,W,H)=>{ c.fillStyle='#55595f'; c.fillRect(0,0,W,H); c.fillStyle='#2e3135';
