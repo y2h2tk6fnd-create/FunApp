@@ -961,7 +961,7 @@ const termTex = canvasTex(2048,128,(x,w,h)=>{ x.fillStyle='#0a0d13'; x.fillRect(
       c.strokeStyle='#5b616b'; c.lineWidth=3; c.strokeRect(1.5,1.5,W-3,H-3); });
     const pvM=new THREE.MeshStandardMaterial({map:pvTex, roughness:0.55, metalness:0.1}); pvM.userData.keep=true;
     const pvG=new THREE.BoxGeometry(5.6,0.12,(rd-3.5)/2-0.4);
-    for (let x=X0+1.5; x<X1-4; x+=6) for (const sz of [-1,1]){ const pm=new THREE.Mesh(pvG,pvM); pm.position.set(x+2.8, R1+0.7, rz+sz*((rd-3.5)/4+0.2)); pm.rotation.z=sz*0.0; t.add(pm); }
+    for (let x=X0+1.5; x<X1-4; x+=6) for (const sz of [-1,1]){ const pm=new THREE.Mesh(pvG,pvM); pm.position.set(x+2.8, R1+0.82, rz+sz*((rd-3.5)/4+0.2)); pm.rotation.z=sz*0.0; t.add(pm); }
     const railM=new THREE.MeshStandardMaterial({color:0xe6e9ec, roughness:1, metalness:0}); railM.userData.keep=true;
     for (const zz of [rz-rd/2, rz+rd/2]){ beam(V3(X0-2,R1+1.3,zz), V3(X1+2,R1+1.3,zz), 0.18, railM); for (let x=X0; x<=X1; x+=6) beam(V3(x,R1+0.6,zz), V3(x,R1+1.3,zz), 0.07, railM); }
     for (const xx of [X0-2, X1+2]) beam(V3(xx,R1+1.3,rz-rd/2), V3(xx,R1+1.3,rz+rd/2), 0.18, railM); }
@@ -2228,6 +2228,9 @@ function frame(now){
   if (GFX.fps && now - lastDraw < 1000/GFX.fps - 2.5){ requestAnimationFrame(frame); return; }   // frame-rate cap
   lastDraw = now;
   const rdt=Math.min(clock.getDelta(), 0.1);
+  // near plane scales with zoom distance: keeps depth precision fine when zoomed far out (no z-fighting stripes)
+  { const n=Math.min(40, Math.max(0.3, camera.position.distanceTo(controls.target)*0.015));
+    if (Math.abs(n-camera.near) > 0.02*camera.near){ camera.near=n; camera.updateProjectionMatrix(); LU.uNear.value=n; if (edgePass) edgePass.uniforms.cn.value=n; } }
   if (pendingDPR){ DPR = pendingDPR; pendingDPR = 0; onResize(); mirrorRT.__drawn = false; shadowDirty = true; }
   update(rdt);
   frameNo++;
