@@ -1069,10 +1069,13 @@ const termTex = canvasTex(2048,128,(x,w,h)=>{ x.fillStyle='#0a0d13'; x.fillRect(
     GATES.forEach((gx,gi)=>{
       const core=new THREE.Mesh(new THREE.BoxGeometry(9,R1+3.5,7), louvreM); core.position.set(gx,(R1+3.5)/2,zL(0)+5); t.add(core);
       const cap=box(9.4,0.4,7.4,frameM2); cap.position.set(gx,R1+3.7,zL(0)+5); t.add(cap);
-      // illuminated strip up the right-hand edge (seen from the apron) of the apron-facing face, in the gate's zone colour
+      // the whole apron-facing face is lit from behind its louvres in the gate's zone colour
       { const zc=new THREE.Color([0xff3b30,0xff8a1f,0xffd21f,0x3fd65a,0x2f8cff,0xff5fb0][gi]);
-        const strip=box(0.45,R1+3.3,0.12,new THREE.MeshBasicMaterial({color:zc.clone().multiplyScalar(1.6)}));
-        strip.position.set(gx-4.5+0.35,(R1+3.3)/2+0.1,zL(0)+5-3.5-0.07); strip.userData.noEdge=true; t.add(strip); }
+        if (!window.__louvreLitTex){ const tx=canvasTex(32,256,(c,W,H)=>{ c.fillStyle='#ffffff'; c.fillRect(0,0,W,H);
+            for (let y=0;y<H;y+=16){ c.fillStyle='#16171a'; c.fillRect(0,y,W,6); c.fillStyle='rgba(0,0,0,0.25)'; c.fillRect(0,y+6,W,3); } });
+          tx.wrapS=tx.wrapT=THREE.RepeatWrapping; tx.repeat.set(1,(R1+3.3)/8); window.__louvreLitTex=tx; }
+        const face=new THREE.Mesh(new THREE.PlaneGeometry(8.6,R1+3.3), new THREE.MeshBasicMaterial({map:window.__louvreLitTex, color:zc.clone().multiplyScalar(0.95)}));
+        face.rotation.y=Math.PI; face.position.set(gx,(R1+3.3)/2+0.1,zL(0)+5-3.5-0.06); face.userData.noEdge=true; t.add(face); }
       if (gi%2===0){ const lx=gx-17;                                                   // lift tower: louvred shaft with a glazed head
         const sh=new THREE.Mesh(new THREE.BoxGeometry(5.5,R1-1,5.5), louvreM); sh.position.set(lx,(R1-1)/2,zL(0)+3.8); t.add(sh);
         const hd=new THREE.Mesh(new THREE.BoxGeometry(5.6,5,5.6), glassBoxM); hd.position.set(lx,R1+1.5,zL(0)+3.8); hd.userData.noEdge=true; t.add(hd);
