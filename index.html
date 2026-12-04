@@ -569,7 +569,7 @@ class Path {
   }
   vAt(d){ if(!this.v) return 1e9; const i=this.idx(d); return this.v[i]; }
 }
-function rounded(corners, R=40, step=2){
+function rounded(corners, R=40, step=2, circ=false){   // circ: true circular arcs (stand lead-ins) instead of quadratic blends
   const raw=[corners[0].clone()];
   for(let i=1;i<corners.length-1;i++){
     const a=corners[i-1], p=corners[i], b=corners[i+1];
@@ -580,7 +580,10 @@ function rounded(corners, R=40, step=2){
     let t=r*Math.tan(ang/2); t=Math.min(t, l1*0.49, l2*0.49);
     const s=p.clone().addScaledVector(d1,-t), e=p.clone().addScaledVector(d2,t);
     const n=Math.max(6, Math.ceil(ang*(t/Math.tan(ang/2))/step));
-    for(let k=0;k<=n;k++){ const u=k/n; raw.push(new THREE.Vector3().addScaledVector(s,(1-u)*(1-u)).addScaledVector(p,2*u*(1-u)).addScaledVector(e,u*u)); }
+    if (circ){ const rr=t/Math.tan(ang/2), nv=d2.clone().addScaledVector(d1,-d1.dot(d2)).normalize(), c=s.clone().addScaledVector(nv,rr);
+      const vs=s.clone().sub(c), ve=e.clone().sub(c), sa=Math.sin(ang);
+      for(let k=0;k<=n;k++){ const u=k/n; raw.push(c.clone().addScaledVector(vs,Math.sin((1-u)*ang)/sa).addScaledVector(ve,Math.sin(u*ang)/sa)); } }
+    else for(let k=0;k<=n;k++){ const u=k/n; raw.push(new THREE.Vector3().addScaledVector(s,(1-u)*(1-u)).addScaledVector(p,2*u*(1-u)).addScaledVector(e,u*u)); }
   }
   raw.push(corners[corners.length-1].clone());
   const out=[raw[0]];
@@ -765,11 +768,12 @@ designator('09', RWY.x0+52.5, -Math.PI/2);
 designator('27', RWY.x1-52.5, Math.PI/2);
 
 /* ---------- Routes (world) ---------- */
+const LEAD_R=45;   // stand lead-in turn radius: one value for every stand, as painted at code F stands
 const ROUTE = {
   taxiOut: rounded(pts2([[-840,200],[-1470,200],[-1470,0],[-1400,0]]), [0,45,40,0], 2).profile({vmax:9, alat:0.45, decel:0.4}),
-  toGate: rounded(pts2([[-1400,0],[-1200,0],[-1200,200],[-900,200],[-900,300]]), [0,50,50,50,0], 2).profile({vmax:9, alat:0.45, decel:0.4}),
-  push: rounded(pts2([[-900,300],[-900,200],[-840,200]]), [0,45,0], 1).profile({vmax:2.2, alat:0.5, decel:0.35}),
-  rollout: rounded(pts2([[-560,0],[300,0],[300,200],[-900,200],[-900,300]]), [0,55,50,50,0], 2)
+  toGate: rounded(pts2([[-1400,0],[-1200,0],[-1200,200],[-900,200],[-900,300]]), [0,50,50,LEAD_R,0], 2, true).profile({vmax:9, alat:0.45, decel:0.4}),
+  push: rounded(pts2([[-900,300],[-900,200],[-840,200]]), [0,LEAD_R,0], 1, true).profile({vmax:2.2, alat:0.5, decel:0.35}),
+  rollout: rounded(pts2([[-560,0],[300,0],[300,200],[-900,200],[-900,300]]), [0,55,50,LEAD_R,0], 2, true)
             .profile({vmaxFn:p=> (Math.abs(p.z)<20 && p.x<240) ? 90 : 9, alat:0.45, decel:0.4, decelFn:p=> (Math.abs(p.z)<20 && p.x<180) ? 2.4 : 0.4}),
   takeoff: rounded([V3(-1400,0,0), V3(-450,0,0), V3(2396,400,0), V3(3000,400,0)], [0,1800,2000,0], 4),
   loop: rounded([V3(3000,400,0), V3(4400,400,0), V3(4400,400,-2700), V3(-5800,400,-2700), V3(-5800,400,0), V3(3000,400,0)], 1300, 10),
@@ -782,10 +786,10 @@ ROUTE.loopJoin = (()=>{ const L=ROUTE.loop; let best=0, bd=1e9; for(let i=0;i<L.
 const P2 = p => p.pts.filter((_,i)=>i%2===0).map(v=>[v.x,v.z]);
 yellow.strip([[-1560,200],[380,200]], 0.3);
 for (const r of [ROUTE.taxiOut, ROUTE.toGate, ROUTE.rollout]) yellow.strip(P2(r).filter(p=>Math.abs(p[1])>0.6 || Math.abs(p[0])>2000), 0.3);
-yellow.strip(P2(rounded(pts2([[-700,200],[-900,200],[-900,300]]),[0,50,0],2)), 0.3);
+yellow.strip(P2(rounded(pts2([[-700,200],[-900,200],[-900,300]]),[0,LEAD_R,0],2,true)), 0.3);
 for (const gx of GATES){ yellow.strip([[gx,200],[gx,337]], 0.3); yellow.rect(gx, 334.7, 7, 0.45); }   // lead-in + A380 stop line, every stand
 for (const gx of GATES) if (Math.abs(gx-STAND.x)>1) for (const sd of [-1,1])                         // entry arcs from taxiway A
-  yellow.strip(P2(rounded(pts2([[gx+sd*60,200],[gx,200],[gx,260]]),[0,50,0],2)), 0.3);
+  yellow.strip(P2(rounded(pts2([[gx+sd*60,200],[gx,200],[gx,300]]),[0,LEAD_R,0],2,true)), 0.3);
 // holding position markings — pattern A (2 solid, 2 dashed)
 for (const x of CONNECTORS){
   for (const dz of [1.35, 0.75]) yellow.rect(x, HOLD_Z+dz, 23, 0.3);
@@ -893,9 +897,9 @@ for (const x of CONNECTORS) for (let z=40; z<=165; z+=30) for (const sd of [-1,1
   addCL(ROUTE.taxiOut); addCL(ROUTE.toGate); addCL(ROUTE.rollout);
   // green lead-in centreline lights into every other stand: both entry arcs off taxiway A, then straight to the stop line
   for (const gx of GATES){ if (Math.abs(gx-STAND.x)<1) continue;
-    for (const sd of [-1,1]){ const pts=rounded(pts2([[gx+sd*60,200],[gx,200],[gx,260]]),[0,50,0],2).pts; let acc=0, prev=null;
-      for (const v of pts){ if (prev){ acc+=Math.hypot(v.x-prev.x,v.z-prev.z); if (acc>=15 && v.z>204){ acc=0; AL.add(v.x,0.1,v.z,C.green,0.7); } } prev=v; } }
-    for (let z=270; z<=330; z+=15) AL.add(gx,0.1,z,C.green,0.7); }
+    for (const sd of [-1,1]){ const pts=rounded(pts2([[gx+sd*60,200],[gx,200],[gx,300]]),[0,LEAD_R,0],2,true).pts; let acc=0, prev=null;
+      for (const v of pts){ if (prev){ acc+=Math.hypot(v.x-prev.x,v.z-prev.z); if (acc>=15 && v.z>204 && v.z<200+LEAD_R-5){ acc=0; AL.add(v.x,0.1,v.z,C.green,0.7); } } prev=v; } }
+    for (let z=200+LEAD_R+3; z<=330; z+=15) AL.add(gx,0.1,z,C.green,0.7); }
   for (let x=-1560; x<=380; x+=15){ const key=Math.round(x/7)+','+Math.round(200/7); if(!seen.has(key)){ seen.add(key); AL.add(x,0.1,200,C.green,0.7);} }
 }
 AL.build(scene);
