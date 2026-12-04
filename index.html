@@ -789,7 +789,7 @@ for (const r of [ROUTE.taxiOut, ROUTE.toGate, ROUTE.rollout]) yellow.strip(P2(r)
 yellow.strip(P2(rounded(pts2([[-700,200],[-900,200],[-900,300]]),[0,LEAD_R,0],2,true)), 0.3);
 for (const gx of GATES){ yellow.strip([[gx,200],[gx,337]], 0.3); yellow.rect(gx, 334.7, 7, 0.45); }   // lead-in + A380 stop line, every stand
 for (const gx of GATES) if (Math.abs(gx-STAND.x)>1) for (const sd of [-1,1])                         // entry arcs from taxiway A
-  yellow.strip(P2(rounded(pts2([[gx+sd*60,200],[gx,200],[gx,300]]),[0,LEAD_R,0],2,true)), 0.3);
+  yellow.strip(P2(rounded(pts2([[gx+sd*100,200],[gx,200],[gx,300]]),[0,LEAD_R,0],2,true)), 0.3);
 // holding position markings — pattern A (2 solid, 2 dashed)
 for (const x of CONNECTORS){
   for (const dz of [1.35, 0.75]) yellow.rect(x, HOLD_Z+dz, 23, 0.3);
@@ -897,7 +897,7 @@ for (const x of CONNECTORS) for (let z=40; z<=165; z+=30) for (const sd of [-1,1
   addCL(ROUTE.taxiOut); addCL(ROUTE.toGate); addCL(ROUTE.rollout);
   // green lead-in centreline lights into every other stand: both entry arcs off taxiway A, then straight to the stop line
   for (const gx of GATES){ if (Math.abs(gx-STAND.x)<1) continue;
-    for (const sd of [-1,1]){ const pts=rounded(pts2([[gx+sd*60,200],[gx,200],[gx,300]]),[0,LEAD_R,0],2,true).pts; let acc=0, prev=null;
+    for (const sd of [-1,1]){ const pts=rounded(pts2([[gx+sd*100,200],[gx,200],[gx,300]]),[0,LEAD_R,0],2,true).pts; let acc=0, prev=null;
       for (const v of pts){ if (prev){ acc+=Math.hypot(v.x-prev.x,v.z-prev.z); if (acc>=15 && v.z>204 && v.z<200+LEAD_R-5){ acc=0; AL.add(v.x,0.1,v.z,C.green,0.7); } } prev=v; } }
     for (let z=200+LEAD_R+3; z<=330; z+=15) AL.add(gx,0.1,z,C.green,0.7); }
   for (let x=-1560; x<=380; x+=15){ const key=Math.round(x/7)+','+Math.round(200/7); if(!seen.has(key)){ seen.add(key); AL.add(x,0.1,200,C.green,0.7);} }
